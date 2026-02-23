@@ -8,7 +8,6 @@ import {
   modalVariants,
   handleDownloadInvoicePDF,
 } from "@/lib/utils-invoices";
-import { supabase } from "@/lib/supabase";
 
 const PRINT_STYLE_ID = "ar-print-styles";
 function ensurePrintStyles() {
@@ -74,7 +73,7 @@ interface InvoiceDetail {
   invoice_number: string;
   amount: number;
   date: string;
-  client_name: string; // Added field for specific client name
+  client_name: string; 
 }
 
 export function ViewAcknowledgementReceiptModal({
@@ -93,6 +92,9 @@ export function ViewAcknowledgementReceiptModal({
     const fetchData = async () => {
       setIsLoading(true);
       try {
+        // Simulate a brief network delay for the UI experience
+        await new Promise((resolve) => setTimeout(resolve, 400));
+
         if (data.linked_invoices) {
           let invoiceIds: string[] = [];
           try {
@@ -106,27 +108,26 @@ export function ViewAcknowledgementReceiptModal({
           }
 
           if (invoiceIds.length > 0) {
-            // [!code change] Added client_id to selection
-            const { data: invoices, error } = await supabase
-              .from("invoices")
-              .select("invoice_number, amount, date, due_date, client_id") 
-              .in("id", invoiceIds);
+            // --- DUMMY DATA REPLACEMENT ---
+            // Create mock invoice data instead of fetching from Supabase
+            const mockInvoices = invoiceIds.map((id, index) => ({
+              id,
+              invoice_number: `INV26-${String(index + 1).padStart(4, '0')}`,
+              amount: (data.amount / invoiceIds.length) || 0,
+              date: data.date || new Date().toISOString().split("T")[0],
+              client_id: data.client_id,
+            }));
 
-            if (error) throw error;
-
-            if (invoices) {
-              const details: InvoiceDetail[] = invoices.map((inv: any) => {
-                // [!code change] Find specific client for this invoice
-                const specificClient = clients.find(c => c.id === inv.client_id);
-                return {
-                  invoice_number: inv.invoice_number,
-                  amount: inv.amount,
-                  date: inv.date,
-                  client_name: specificClient?.name || "Unknown Client", // Use specific name
-                };
-              });
-              setInvoiceDetails(details);
-            }
+            const details: InvoiceDetail[] = mockInvoices.map((inv: any) => {
+              const specificClient = clients.find(c => c.id === inv.client_id);
+              return {
+                invoice_number: inv.invoice_number,
+                amount: inv.amount,
+                date: inv.date,
+                client_name: specificClient?.name || data.client || "Unknown Client",
+              };
+            });
+            setInvoiceDetails(details);
           } else {
             setInvoiceDetails([]);
           }
@@ -134,24 +135,22 @@ export function ViewAcknowledgementReceiptModal({
           setInvoiceDetails([]);
         }
 
+        // --- MOCK EMPLOYEES REPLACEMENT ---
+        const mockEmployees = [
+          { id: "e1", full_name: "Alice Santos" },
+          { id: "e2", full_name: "Bob Cruz" }
+        ];
+
         // Fetch Prepared By
         if ((data as any).prepared_by_id) {
-          const { data: employee, error } = await supabase
-            .from("employees")
-            .select("full_name")
-            .eq("id", (data as any).prepared_by_id)
-            .single();
-          if (!error && employee) setPreparedByName(employee.full_name);
+          const employee = mockEmployees.find(e => e.id === (data as any).prepared_by_id) || { full_name: "Alice Santos" };
+          setPreparedByName(employee.full_name);
         }
 
         // Fetch Checked By
         if ((data as any).checked_by_id) {
-          const { data: employee, error } = await supabase
-            .from("employees")
-            .select("full_name")
-            .eq("id", (data as any).checked_by_id)
-            .single();
-          if (!error && employee) setCheckedByName(employee.full_name);
+           const employee = mockEmployees.find(e => e.id === (data as any).checked_by_id) || { full_name: "Bob Cruz" };
+           setCheckedByName(employee.full_name);
         }
 
       } catch (error) {
@@ -162,7 +161,7 @@ export function ViewAcknowledgementReceiptModal({
     };
 
     fetchData();
-  }, [data, clients]); // Added clients to dependency array
+  }, [data, clients]); 
 
   if (!data) return null;
 
@@ -171,9 +170,6 @@ export function ViewAcknowledgementReceiptModal({
   const mainClientName = client?.name || data.client || "Unknown Client";
 
   const totalAmount = data.amount;
-  const vatPercentage = 12;
-  const vatableAmount = totalAmount / 1.12;
-  const vatAmount = totalAmount - vatableAmount;
 
   const fmt = (n: number) =>
     n.toLocaleString("en-US", {
@@ -390,7 +386,6 @@ export function ViewAcknowledgementReceiptModal({
                   invoiceDetails.map((invoice, idx) => (
                     <tr key={idx} className="border-b border-gray-900">
                       <td className="border-r-2 border-gray-900 p-3 font-medium">
-                        {/* [!code change] Use specific client name instead of main report client */}
                         {invoice.client_name}
                       </td>
                       <td className="border-r-2 border-gray-900 p-3">

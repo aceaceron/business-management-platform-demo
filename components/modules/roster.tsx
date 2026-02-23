@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+// REMOVED: import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,12 +80,91 @@ interface Employee {
   address: string;
   department: string;
   position: string;
-  start_date: string;
-  end_date: string;
+  start_date: string | null;
+  end_date: string | null;
   shift: "morning" | "afternoon" | "night";
-  status: "active" | "inactive" | "on_leave";
+  status: "active" | "inactive" | "on_leave" | "terminated"; // Added terminated
   archived: boolean;
 }
+
+// --- Dummy Data ---
+const DUMMY_EMPLOYEES: Employee[] = [
+  {
+    id: "emp_1",
+    employee_id: "EMP-2026-001",
+    full_name: "Alice Santos",
+    email: "alice.santos@demo.com",
+    phone: "+63 912 345 6789",
+    address: "123 Mabini St, Manila",
+    department: "Sales",
+    position: "Sales Manager",
+    start_date: "2024-01-15",
+    end_date: null,
+    shift: "morning",
+    status: "active",
+    archived: false,
+  },
+  {
+    id: "emp_2",
+    employee_id: "EMP-2026-002",
+    full_name: "Bob Cruz",
+    email: "bob.cruz@demo.com",
+    phone: "+63 998 765 4321",
+    address: "456 Rizal Ave, Makati",
+    department: "Operations",
+    position: "Operations Head",
+    start_date: "2023-06-01",
+    end_date: null,
+    shift: "afternoon",
+    status: "active",
+    archived: false,
+  },
+  {
+    id: "emp_3",
+    employee_id: "EMP-2026-003",
+    full_name: "Charlie Dantes",
+    email: "charlie.d@demo.com",
+    phone: "+63 917 111 2222",
+    address: "789 Quezon Blvd, Quezon City",
+    department: "IT",
+    position: "Systems Administrator",
+    start_date: "2025-11-01",
+    end_date: new Date(new Date().setDate(new Date().getDate() + 15)).toISOString().split("T")[0], // Ending soon (in 15 days)
+    shift: "night",
+    status: "active",
+    archived: false,
+  },
+  {
+    id: "emp_4",
+    employee_id: "EMP-2026-004",
+    full_name: "Diana Prince",
+    email: "diana.p@demo.com",
+    phone: "+63 920 333 4444",
+    address: "101 Ayala Ave, Makati",
+    department: "HR",
+    position: "HR Specialist",
+    start_date: "2022-03-10",
+    end_date: null,
+    shift: "morning",
+    status: "on_leave",
+    archived: false,
+  },
+  {
+    id: "emp_5",
+    employee_id: "EMP-2025-099",
+    full_name: "Evan Wright",
+    email: "evan.w@demo.com",
+    phone: "+63 933 555 6666",
+    address: "202 Ortigas Ave, Pasig",
+    department: "Operations",
+    position: "Logistics Coordinator",
+    start_date: "2023-01-05",
+    end_date: "2025-12-31",
+    shift: "afternoon",
+    status: "inactive",
+    archived: true,
+  }
+];
 
 export function Roster() {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -123,21 +202,19 @@ export function Roster() {
     start_date: "",
     end_date: "",
     shift: "morning" as "morning" | "afternoon" | "night",
-    status: "active" as "active" | "inactive" | "on_leave",
+    status: "active" as "active" | "inactive" | "on_leave" | "terminated",
   });
 
   // Fetch
   useEffect(() => {
     async function fetchData() {
       setLoading(true);
-      const { data, error } = await supabase
-        .from("employees")
-        .select("*")
-        .order("full_name", { ascending: true });
-
-      if (error) console.error("Error fetching employees:", error);
-      else if (data) setEmployees(data);
-      setLoading(false);
+      
+      // Simulate network delay
+      setTimeout(() => {
+        setEmployees([...DUMMY_EMPLOYEES].sort((a, b) => a.full_name.localeCompare(b.full_name)));
+        setLoading(false);
+      }, 600);
     }
     fetchData();
   }, []);
@@ -169,7 +246,6 @@ export function Roster() {
     setSortConfig({ key, direction });
   };
 
-  // --- Add this helper function ---
   const isEndingSoon = (endDate: string | null) => {
     if (!endDate) return false;
     const today = new Date();
@@ -183,7 +259,7 @@ export function Roster() {
     return diffDays <= 30 && diffDays >= 0;
   };
 
-  const getStatusStyle = (status: string, endDate: string) => {
+  const getStatusStyle = (status: string, endDate: string | null) => {
     // Priority: Yellow for contracts ending within 30 days
     if (isEndingSoon(endDate))
       return "text-yellow-700 bg-yellow-50 border-yellow-200";
@@ -237,7 +313,6 @@ export function Roster() {
   const handleSave = async () => {
     setValidationError(null);
 
-    // Updated validation to include employee_id
     if (!formData.full_name || !formData.position || !formData.employee_id) {
       setValidationError("Full Name, Position, and Employee ID are required.");
       return;
@@ -245,42 +320,27 @@ export function Roster() {
 
     const submissionData = {
       ...formData,
-      // Ensure the ID is trimmed of whitespace
       employee_id: formData.employee_id.trim(),
       start_date: formData.start_date === "" ? null : formData.start_date,
       end_date: formData.end_date === "" ? null : formData.end_date,
     };
 
     if (editingId) {
-      const { error } = await supabase
-        .from("employees")
-        .update(submissionData)
-        .eq("id", editingId);
-
-      if (!error) {
-        setEmployees(
-          employees.map((e) =>
-            e.id === editingId ? ({ ...e, ...submissionData } as Employee) : e,
-          ),
-        );
-      } else {
-        console.error("Update error:", error);
-        setValidationError(error.message);
-        return; // Don't reset form on error
-      }
+      // Local Update
+      setEmployees(
+        employees.map((e) =>
+          e.id === editingId ? ({ ...e, ...submissionData } as Employee) : e,
+        ),
+      );
     } else {
-      const { data, error } = await supabase
-        .from("employees")
-        .insert([{ ...submissionData, archived: false }])
-        .select();
-
-      if (!error && data) {
-        setEmployees([...employees, data[0]]);
-      } else {
-        console.error("Insert error:", error);
-        setValidationError(error?.message || "Failed to add employee");
-        return; // Don't reset form on error
-      }
+      // Local Insert
+      const newEmployee = {
+        ...submissionData,
+        id: `emp_${Math.random().toString(36).substr(2, 9)}`,
+        archived: false,
+      } as Employee;
+      
+      setEmployees([...employees, newEmployee]);
     }
     resetForm();
   };
@@ -315,14 +375,9 @@ export function Roster() {
     if (!id || !type) return;
 
     if (type === "delete") {
-      await supabase.from("employees").delete().eq("id", id);
       setEmployees(employees.filter((e) => e.id !== id));
     } else {
       const isArchiving = type === "archive";
-      await supabase
-        .from("employees")
-        .update({ archived: isArchiving })
-        .eq("id", id);
       setEmployees(
         employees.map((e) =>
           e.id === id ? { ...e, archived: isArchiving } : e,
@@ -345,38 +400,14 @@ export function Roster() {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "active":
-        return "text-green-600 bg-green-50 border-green-200";
-      case "inactive":
-        return "text-red-600 bg-red-50 border-red-200";
-      case "on_leave":
-        return "text-blue-600 bg-blue-50 border-blue-200";
-      case "terminated":
-        return "text-slate-600 bg-slate-100 border-slate-300"; // Added terminated style
-      default:
-        return "text-gray-600 bg-gray-50";
-    }
-  };
-
   const handleUpdateStatus = async (id: string, status: string) => {
-    const { error } = await supabase
-      .from("employees")
-      .update({ status })
-      .eq("id", id);
-
-    if (!error) {
-      setEmployees(
-        employees.map((emp) =>
-          emp.id === id
-            ? { ...emp, status: status as Employee["status"] }
-            : emp,
-        ),
-      );
-    } else {
-      console.error("Error updating status:", error);
-    }
+    setEmployees(
+      employees.map((emp) =>
+        emp.id === id
+          ? { ...emp, status: status as Employee["status"] }
+          : emp,
+      ),
+    );
   };
 
   if (loading)
@@ -519,10 +550,10 @@ export function Roster() {
         </Button>
       </motion.div>
 
-{/* Form */}
+      {/* Form */}
       <AnimatePresence>
         {showForm && (
-<motion.div
+          <motion.div
             variants={formVariants}
             initial="hidden"
             animate="visible"
@@ -562,7 +593,7 @@ export function Roster() {
                               full_name: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="e.g. Juan dela Cruz"
                         />
                       </div>
@@ -574,7 +605,7 @@ export function Roster() {
                           onChange={(e) =>
                             setFormData({ ...formData, email: e.target.value })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="juan@mail.com"
                         />
                       </div>
@@ -586,7 +617,7 @@ export function Roster() {
                           onChange={(e) =>
                             setFormData({ ...formData, phone: e.target.value })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="0912..."
                         />
                       </div>
@@ -601,7 +632,7 @@ export function Roster() {
                               address: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="Block 1 Lot 2..."
                         />
                       </div>
@@ -628,7 +659,7 @@ export function Roster() {
                               employee_id: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="e.g. EMP-2026-001"
                         />
                       </div>
@@ -644,7 +675,7 @@ export function Roster() {
                               department: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg bg-background"
+                          className="w-full px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
                           <option value="Operations">Operations</option>
                           <option value="IT">I.T.</option>
@@ -669,7 +700,7 @@ export function Roster() {
                               position: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                           placeholder="e.g. Developer"
                         />
                       </div>
@@ -688,7 +719,7 @@ export function Roster() {
                               start_date: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
                       <div>
@@ -702,7 +733,7 @@ export function Roster() {
                               end_date: e.target.value,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg"
+                          className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
 
@@ -717,7 +748,7 @@ export function Roster() {
                               shift: e.target.value as any,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg bg-background"
+                          className="w-full px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
                           <option value="morning">Morning</option>
                           <option value="afternoon">Afternoon</option>
@@ -734,11 +765,12 @@ export function Roster() {
                               status: e.target.value as any,
                             })
                           }
-                          className="w-full px-4 py-2 border rounded-lg bg-background"
+                          className="w-full px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
                           <option value="active">Active</option>
                           <option value="inactive">Inactive</option>
                           <option value="on_leave">On Leave</option>
+                          <option value="terminated">Terminated</option>
                         </select>
                       </div>
                     </div>
@@ -881,7 +913,7 @@ export function Roster() {
                             onChange={(e) =>
                               handleUpdateStatus(emp.id, e.target.value)
                             }
-                            className={`px-2 py-1 rounded text-sm font-medium ${getStatusStyle(emp.status, emp.end_date)} cursor-pointer border-0 ring-1 ring-inset ring-gray-200 transition-all hover:ring-gray-300`}
+                            className={`px-2 py-1 rounded text-sm font-medium ${getStatusStyle(emp.status, emp.end_date)} cursor-pointer border-0 ring-1 ring-inset ring-gray-200 transition-all hover:ring-gray-300 outline-none`}
                           >
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
