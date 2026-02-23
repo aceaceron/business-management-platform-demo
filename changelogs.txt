@@ -1,0 +1,591 @@
+February 19
+CHANGES/UPDATES:
+System:
+Added Login page
+Added Role-Based Access Control
+Added inactive account logic
+Modified Profile modal to be functionable
+Modified change password logic
+
+Settings:
+Added Settings page
+Added User Preferences tab
+Added General tab
+Added create role-based user profile feature
+Added editable company details
+Added cannot be deactivate, delete, change roles for sole admin account
+
+Sales:
+Modified to fetch company details instead of static details for the Sales Invoices PDF
+Modified to fetch company details instead of static details for the Delivery Receipt PDF
+Modified to fetch company details instead of static details for the Sales Report PDF
+
+Scheduling:
+Modified to fetch company details instead of static details for the Attendance PDF
+
+Payroll:
+Modified to fetch company details instead of static details for the Payslip PDF
+
+Reports:
+Modified to fetch company details instead of static details for the Reports PDF
+
+-------------------------------------------
+
+February 18
+CHANGES/UPDATES:
+Inventory:
+Added Create New Supplier button in selecting a supplier for Materials
+Added click to edit feature in Products, Materials, Suppliers table
+
+Invoices:
+Modified N/A value for Sales Account
+Modified warning when entering an existing ID
+
+Payroll:
+Renamed Payroll History to Payroll Record
+Replace Payroll logic
+
+Contacts:
+Recreated contacts page with Name, Contact info, Address, Notes
+
+Reports:
+Redesigned charts in Reports page
+
+Scheduling:
+Added click to edit feature in Planner and Roster table
+Added Contacts column in Roster table
+
+Expenses:
+Removed Paid and Overdue options in Bills and Purchase Orders
+
+Dashboard:
+Redesigned Sales Performance graph
+
+BUGS FIXED:
+Fixed Sales Report ID not editable
+
+-------------------------------------------
+
+February 17
+CHANGES/UPDATES:
+Reports:
+Added Payroll in the expenses
+
+Dashboard:
+Added Payroll in the expenses
+Updated contents and modified logic
+Replace Financial Performance to Sales Performance
+
+Expenses:
+Removed paid and overdue status in Expenses
+
+Reports:
+Replaced Average Hours/Day with Total Hours
+Modified and replaced widgets
+Added Sold Items Performance widget and to the PDF
+Redesigned Sold Items widget and Employee Attendance widget
+
+Invoices:
+Modified Sales Report table to include Receipt Title and Client columns
+
+Sidebar:
+Modified Sidebar UI
+Moved the dark mode button in the settings modal
+
+Payroll:
+Added Payroll logic
+
+Scheduling:
+Removed Attendance action buttons in the Attendance table
+
+BUGS FIXED:
+Fixed false work hours acknowledged by Payroll
+
+-------------------------------------------
+
+February 16
+CHANGES/UPDATES:
+Invoices:
+Modified date format in Invoices table
+
+Expenses:
+Modified date format in Expenses table
+Added month selector in Expenses tables
+
+Scheduling:
+Added month selector in Planner table
+
+Payroll:
+Added Payroll History
+Modified payroll logic
+
+-------------------------------------------
+
+February 15
+CHANGES/UPDATES:
+System: 
+Added Contacts page
+
+Dashboard:
+Updated Summary Card style
+
+Reports:
+Updated Summary Card style
+Updated date filter design
+
+Invoices:
+Updated Invoices animation
+Revert view invoices pages
+Updated Acknowledgement Receipt to Sales Report
+
+Scheduling:
+Updated Attendance report content
+
+-------------------------------------------
+
+February 14
+CHANGES/UPDATES:
+Invoices:
+Updated Sales Invoices UI
+Updated Delivery Receipt UI
+Updated Acknowledgement Receipt UI
+Updated Accounts Directory UI
+
+Scheduling:
+Updated Scheduling UI
+
+Expenses:
+Updated Expenses UI
+Added Bills and Purchase Order tab
+
+Dashboard:
+Modify Action Center widget to work but not functionable yet
+
+Payroll:
+Updated Payroll table design
+
+BUGS FIXED:
+Fixed unique receipt number not disappearing after the form was closed.
+
+-------------------------------------------
+
+February 13
+CHANGES/UPDATES:
+Invoices:
+Renamed Sales Management to Sales Invoice
+Renamed Accounts to Account Directory
+Renamed from "Delivered to" to "Sold to" in Invoice receipt 
+
+Dashboard:
+Replaced expenses widget to notes widget
+
+Attendance: 
+Added logic when adding another attendance is to autofill the form from the last entered data from the same employee
+
+Reports:
+Renamed Reports & Analytics to Analytics
+Added target project margin in summary card
+Refactored employee performance based on their attendance 
+Redesigned Performance Report PDF
+
+Payroll:
+Changed base salary from per hour to per day
+Modified form and added logic to autofill the date range
+
+Scheduling:
+Renamed Events to Planner, Events Management to Planner Management
+
+-------------------------------------------
+
+February 11
+CHANGES/UPDATES:
+Inventory:
+Updated Inventory table design
+
+-------------------------------------------
+
+February 10
+
+CHANGES/UPDATES:
+Scheduling:
+Removed total summary in Attendance PDF
+Renamed amount to Cost per unit in Inventory table
+
+Inventory:
+Added unit input type in the form
+Renamed Product Inventory to Inventory Management
+Redesigned inventory forms to be a pop up
+Redesigned UI to be compact
+
+Invoices:
+Modify sales invoice to include unit from the inventory
+Modify delivery receipt to include unit from the inventory
+Renamed heading to Sales Management
+Redesigned Invoice Form to be a pop up
+Redesigned DR Form to be a pop up
+Redesigned AR Form and Client Form to be a pop up
+
+Scheduling:
+Renamed Scheduling to Events tab
+Redesigned scheduling forms to be a pop up
+
+Sidebar:
+Modified sidebar to be collapsible
+Redesigned collapsible sidebar
+
+System:
+Moved header to sidebar
+Redesigned compact summary cards
+
+Expenses:
+Redesigned expenses form to be a pop up
+
+-------------------------------------------
+
+February 9
+
+CHANGES/UPDATES:
+Inventory:
+Added Value column in Materials table
+Fixed Material table divider
+Smaller summary cards
+Fixed sorting rule, when category is selected, it must be saved in the local storage
+
+Scheduling:
+Added work types and shift in the table
+Added Generate Attend Report feature
+Fixed Weekly Report attendance PDF
+Replace weekly or monthly report to custom date range in PDF
+Smaller summary cards
+
+Sidebar:
+Renamed Invoices to Sales, and remove red dot alert feature
+
+Sales:
+Smaller summary cards
+
+Dashboard:
+Smaller texts on Summary Card
+
+Invoices:
+Redesigned Summary Card to be more compact
+
+-------------------------------------------
+
+February 7
+
+CHANGES/UPDATES:
+Scheduling:
+Added Roster Type and Work Days in the employee form and database
+Added divider in the Roster table when sorting with Department
+Added working Attendance tab
+Refined Attendance tab features
+
+-------------------------------------------
+
+
+February 6
+
+CHANGES/UPDATES:
+System: 
+Redesign loading design to be consistent
+
+Inventory:
+Added Materials and Suppliers tab
+Refined and finalized Materials and Suppliers tab features 
+
+Bugs fixed:
+Fixed Accounts table not updating for total orders and total purchased 
+
+-------------------------------------------
+
+February 5
+
+CHANGES/UPDATES:
+System:
+Formatted code spacing and indentation
+
+Invoices:
+Added style for the Account's category
+Added title in the DR table
+Added warning badge number per tab in Invoice module
+Replaced number badge with red icon
+Refactored DR form code
+Fixed Unarchive Selected Items
+Refactored Sales Invoice form code
+Fixed Sales Invoice tax computation in PDF
+Linked Sales Invoice data to Account data
+Finalized Invoice module
+Changed text align in the Sales Invoice PDF
+Changed text align in the DR PDF
+
+Inventory:
+Commented out Low Stock Banner
+Sorting rule saved in the cookies
+Added Category filter
+Added multiple selections for Inventory table
+When category is selected as a sorting rule, a divider with header will display
+
+Scheduling:
+Merged the scheduling and roster module to one
+Added features to Scheduling module from Invoices module 
+
+BUG FIXED:
+Fixed outgoing status in DR not saving in the database
+Fixed address wrapping when selecting an Account
+Fixed Account status not saving
+Fixed AR table not showing badge icon
+
+-------------------------------------------
+
+February 4
+
+CHANGES/UPDATES:
+Invoices:
+Finalized Acknowledgement Tab
+Finalized Acknowledgement PDF design, layout and structure
+If payment mode is selected as others, the other form is required to have a value.
+Moved the warning message beside the action buttons of the form.
+Fixed Title not being saved in the Delivery tab
+Added multiple selection option for the Sales Invoices table
+Redo generic action confirmation window
+Added multiple selection option for the DR table
+Removed sorting selected invoices in AR tab
+Fixed static sorting icon in AR table
+Revised Sales Invoice PDF design and layout
+Added Title for the Invoice PDF
+Remove action buttons in the table
+Revised DR PDF design and layout
+Added Outright option in business type
+Revised AR PDF design and layout
+Fixed hardcoded tax calculation in the PDF
+Changed Account category options from Mall to Retailer, Direct to Consumer
+Added Year filter to Acknowledgement tab
+
+-------------------------------------------
+
+February 3
+
+CHANGES/UPDATES:
+Invoices:
+Finalized Sales Invoice PDF
+Modify Sales Invoice filename
+Added duplicate Sales Invoice feature
+Reformat delivery receipts tab with funnctioning form and table
+Added unique invoice number with auto-populate feature
+Redesigned DR PDF
+Restructure code to be efficient
+Added Year filter in Delivery Receipt tab
+
+BUGS FIXED:
+Fixed Accounts not saving
+
+-------------------------------------------
+
+February 2
+
+CHANGES/UPDATES:
+System:
+
+Invoices:
+Removed unneccesary features like conversion display
+Redesigned tabs
+Renamed clients to accounts
+Added TIN input field in the form and database
+Renamed Invoice to Sales Invoice
+Added Delivery Receipts, Acknowledgement Receipts tab
+Added Line Items when adding/editing an invoice
+Fixed logic when adding a duplicated item
+Added Prepared by, Checked by, Business Type sections in Invoices form
+Redesigned invoice preview
+Automatically selects a value for Prepared by and Checked by 
+PDF not yet revised
+
+BUGS FIXED:
+Fixed delete button text color
+Fixed Invoices module bugs
+
+-------------------------------------------
+
+February 1
+
+CHANGES/UPDATES:
+System:
+Added header for the user settings but not yet functionable
+Optimized code for invoices.tsx
+Added tax-related inputs to the system and database
+
+Dashboard:
+Added comparison summary from previous period in the Summary Card
+
+Invoices:
+Removed invoice date in the form when adding or editing an invoice
+Added View invoice and Download as a PDF feature
+Added Print Invoice feature
+Split invoices.tsx into multiple files for better maintainability
+Followed new design's summary card logic and structure
+Added currency conversion in invoice
+Removed currency conversion card
+
+Clients:
+Removed contact column 
+
+Sidebar:
+Renamed Sales and Billings back to Invoices
+
+BUGS FIXED:
+Fixed wrong currency sign when PHP currency is selected
+
+FEATURES ADDED IN THE INVOICES MODULE BY THE DEVELOPER THAT WAS NOT INDICATED IN THE DESIGN (WILL BE REMOVED IF THE CLIENT REQUESTED):
+1. Added a Clients tab to efficiently store clients in the database and track needed information that may improve the client-seller relationship.
+2. Added real-time currency conversion in the summary cards for international invoices.
+3. Added badge icons that can immediately visualize needed actions like Overdue invoices.
+4. Badge icons also displayed in the sidebar that shows how many are needed to be actioned.
+
+FEATURES TO BE ADDED IN INVOICES MODULE
+1. Admin confirmation required for invoice deletion.
+
+-------------------------------------------
+
+January 31
+
+CHANGES/UPDATES:
+Inventory:
+Modified input on Category when adding/editing an item
+
+Dashboard:
+Redesign Summary Card
+
+BUGS FIXED:
+Fixed not working sortable header in Payroll table
+Fixed Today's Shift window in Dashboard
+
+-------------------------------------------
+
+January 30
+
+CHANGES/UPDATES:
+Reports:
+Modified summary card's description to compare from previous period
+Added custom date range in filtering data
+
+Expenses & Claims:
+Modified form to display the label
+
+Payroll:
+Modified form to display the label
+
+Roster:
+Modified form to display the label
+Modified code to merge with rosters and employees table
+Added employee ID in the table
+Modify employee ID, department, status headers to be sortable
+Added badge icon for employees near end date, inactive employee
+Added header in the adding and editing form
+
+Invoices:
+Added Clients tab
+Modify Select Client input with the window
+Added header in the adding and editing form
+
+Scheduling:
+Modified multiple selection in Assignee when adding/editing an event
+
+Sidebar:
+Renamed Invoices to Sales & Billing in sidebar as Clients tab has been added
+Changed Payroll and Rosters icon
+
+BUGS FIXED:
+Fixed invoices and clients table not updating in real-time
+Fixed Sidebar badge number not displaying for Employees and Payroll
+Fixed undefined value in Revenue Sources
+Fixed undefined value in Top Outstanding Invoice
+Fixed roster form not clearing
+
+-------------------------------------------
+
+January 29
+
+CHANGES/UPDATES:
+System:
+Added and implemented PWA in the system
+
+Sidebar:
+Added badge icons on overdue and unpaid invoices
+Modifying the badge icon to be real-time
+Added badge icons on low stock inventory items
+Added badge icons on overdue or due today events
+Added badge icons when employee has pending payroll
+
+Invoices:
+Fix table overlay
+Add confirmation window when archiving/unarchiving/deleting an invoice
+
+Inventory:
+Add framer-motion animations
+Changed currency to Philippine Peso
+Modify inventory table features that inspires Invoices table (Sortable headers, floating message, confirmation window, added warning icon when low stock, etc.)
+Add validation check warning when adding/updating an inventory, product name and SKU is required
+
+Scheduling:
+Added framer-motion animations
+Tweaked efficient inputs data type for adding/editing scheduling
+Added badge alert on events due today or overdue
+
+Roster:
+Added roster page to make the scheduling code efficient
+Added framer-motion animations
+
+Payroll:
+Added framer-motion animations
+Modify payroll table features that inspires Invoices table (Sortable headers, floating message, confirmation window, added warning icon when have pending payment, etc.)
+Change currency to Philippine Peso
+
+Expenses and Claims:
+Added framer-motion animations
+Modify expenses and claims table features that inspires Invoices table (Sortable headers, floating message, confirmation window, added warning icon when have pending claims, etc.)
+Change currency to Philippine Peso
+Add warning badges for pending claims
+
+Dashboard:
+Change currency to Philippine Peso
+Added more content
+
+Reports:
+Change currency to Philippine Peso
+Added more content
+Added Export PDF 
+
+BUGS FIXES:
+Fixed initially loads dark mode but light mode is toggled
+Fixed warning icon showing when an invoice is overdue but paid
+Fixed input values not clearing when editing an event, cancelling the editing, then adding another event
+Fixed unsorted date in graphs in Reports and Dashboard page
+
+-------------------------------------------
+
+January 28
+CHANGES/UPDATES:
+System:
+Successfully installed front-end locally
+Implemented Supabase and working
+System now dependent in Supabase for the values and data
+Add dark mode
+
+Invoices:
+Added icons in Summary Icon
+Change currency to Philippine Peso
+Add tooltip message for the actions column
+Add sort buttons
+Add warning icon if an invoice was past due date
+When an invoice is overdue, the system automatically assign its status as overdue
+Added animations with framer-motions
+Add validation check warning when adding/updating an invoice, client name and amount is required
+
+BUGS FIXES:
+Clears input fields when editing an invoice, then cancelling the edit and adding another invoice
+
+BUGS FOUND:
+Initially loads in dark mode but the light mode icon is activated
+
+-------------------------------------------

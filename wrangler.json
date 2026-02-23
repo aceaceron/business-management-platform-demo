@@ -1,0 +1,5 @@
+{
+  "name": "bmpdemo",
+  "compatibility_date": "2026-02-02",
+  "main": "app/page.tsx" 
+}

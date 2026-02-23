@@ -1,0 +1,9 @@
+When deleting a Sales Invoice, alert that there is a Acknowledgement receipt that was created for the Sales Invoice
+
+Adding new invoice
+Edit an invoice
+Testing existing invoice number
+Searching an invoice
+
+Modify to add time out, remove duration
+
