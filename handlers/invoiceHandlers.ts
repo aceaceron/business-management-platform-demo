@@ -1,4 +1,3 @@
-import { supabase } from "@/lib/supabase";
 import { Invoice, Client, LineItem } from "@/types";
 
 interface InvoiceHandlersProps {
@@ -13,7 +12,7 @@ interface InvoiceHandlersProps {
   setValidationError: (error: string | null) => void;
   resetForms: () => void;
   setViewingInvoice: (invoice: Invoice | null) => void;
-  updateClientStatistics?: (clientId: string) => Promise<void>; // NEW: optional callback
+  updateClientStatistics?: (clientId: string) => Promise<void>; 
 }
 
 export function createInvoiceHandlers(props: InvoiceHandlersProps) {
@@ -39,16 +38,10 @@ export function createInvoiceHandlers(props: InvoiceHandlersProps) {
       return;
     }
 
-    // Server-side duplicate check
-    const { data: existing } = await supabase
-      .from("invoices")
-      .select("id")
-      .eq("invoice_number", invoiceFormData.invoice_number)
-      .limit(1);
-
-    if (existing && existing.length > 0) {
-      const foundId = existing[0].id;
-      if (!editingInvoiceId || foundId !== editingInvoiceId) {
+    // Local duplicate check
+    const existing = invoices.find(inv => inv.invoice_number === invoiceFormData.invoice_number);
+    if (existing) {
+      if (!editingInvoiceId || existing.id !== editingInvoiceId) {
         setValidationError(
           `Invoice number "${invoiceFormData.invoice_number}" already exists in the database. Please use a different invoice number.`,
         );
@@ -90,99 +83,59 @@ export function createInvoiceHandlers(props: InvoiceHandlersProps) {
       checked_by_id: invoiceFormData.checked_by_id || null,
     };
 
-    const prepareItems = (invId: string, items: LineItem[]) => {
-      return items.map((i) => ({
-        invoice_id: invId,
-        item_id: i.item_id,
-        name: i.name,
-        sku: i.sku,
-        quantity: i.quantity,
-        price: i.price,
-        total: i.total,
-        unit: i.unit || "pcs", // Added unit to saved items
-      }));
-    };
-
     let affectedClientId: string | null = null;
 
     if (editingInvoiceId) {
-      // Get the old invoice to check if client changed
       const oldInvoice = invoices.find((inv) => inv.id === editingInvoiceId);
       const oldClientId = oldInvoice?.client_id;
 
-      await supabase
-        .from("invoices")
-        .update(baseData)
-        .eq("id", editingInvoiceId);
-      await supabase
-        .from("invoice_items")
-        .delete()
-        .eq("invoice_id", editingInvoiceId);
-      await supabase
-        .from("invoice_items")
-        .insert(prepareItems(editingInvoiceId, invoiceFormData.items));
       setInvoices(
         invoices.map((inv) =>
           inv.id === editingInvoiceId
-            ? { ...inv, ...baseData, client: clientName }
+            ? { ...inv, ...baseData, client: clientName, items: invoiceFormData.items }
             : inv,
         ),
       );
 
-      // Update statistics for the new client
       if (invoiceFormData.client_id) {
         affectedClientId = invoiceFormData.client_id;
       }
 
-      // If client changed, also update the old client's statistics
       if (oldClientId && oldClientId !== invoiceFormData.client_id && updateClientStatistics) {
-        await updateClientStatistics(oldClientId);
+        setTimeout(() => updateClientStatistics(oldClientId), 0);
       }
     } else {
-      const { data } = await supabase
-        .from("invoices")
-        .insert([{ ...baseData, archived: false }])
-        .select();
-      if (data && data[0]) {
-        await supabase
-          .from("invoice_items")
-          .insert(prepareItems(data[0].id, invoiceFormData.items));
-        setInvoices([
-          {
-            ...data[0],
-            client: clientName,
-            currency: baseData.currency,
-          } as Invoice,
-          ...invoices,
-        ]);
+      const newInvoice = {
+        id: `inv-${Date.now()}`,
+        ...baseData,
+        archived: false,
+        client: clientName,
+        items: invoiceFormData.items
+      };
+      
+      setInvoices([newInvoice as any, ...invoices]);
 
-        // For new invoices, update client statistics
-        if (invoiceFormData.client_id) {
-          affectedClientId = invoiceFormData.client_id;
-        }
+      if (invoiceFormData.client_id) {
+        affectedClientId = invoiceFormData.client_id;
       }
     }
 
-    // Update client statistics if we have the callback
     if (affectedClientId && updateClientStatistics) {
-      await updateClientStatistics(affectedClientId);
+      setTimeout(() => updateClientStatistics(affectedClientId!), 0);
     }
 
     resetForms();
   };
 
   const handleEditInvoice = async (inv: Invoice) => {
-    const { data } = await supabase
-      .from("invoice_items")
-      .select("*")
-      .eq("invoice_id", inv.id);
-    const items = (data || []).map((i: any) => ({
+    const items = (inv.items || []).map((i: any) => ({
       ...i,
       quantity: Number(i.quantity),
       price: Number(i.price),
       total: Number(i.total),
-      unit: i.unit || "pcs", // Map unit from DB
+      unit: i.unit || "pcs",
     }));
+
     let taxPerc = 0;
     if (inv.tax_status === "exclusive" && inv.amount > 0)
       taxPerc = (inv.tax_amount! / inv.amount) * 100;
@@ -214,17 +167,14 @@ export function createInvoiceHandlers(props: InvoiceHandlersProps) {
   };
 
   const handleDuplicateInvoice = async (inv: Invoice) => {
-    const { data } = await supabase
-      .from("invoice_items")
-      .select("*")
-      .eq("invoice_id", inv.id);
-    const items = (data || []).map((i: any) => ({
+    const items = (inv.items || []).map((i: any) => ({
       ...i,
       quantity: Number(i.quantity),
       price: Number(i.price),
       total: Number(i.total),
-      unit: i.unit || "pcs", // Map unit from DB
+      unit: i.unit || "pcs",
     }));
+
     let taxPerc = 0;
     if (inv.tax_status === "exclusive" && inv.amount > 0)
       taxPerc = (inv.tax_amount! / inv.amount) * 100;
@@ -256,16 +206,12 @@ export function createInvoiceHandlers(props: InvoiceHandlersProps) {
   };
 
   const handleViewInvoice = async (inv: Invoice) => {
-    const { data } = await supabase
-      .from("invoice_items")
-      .select("*")
-      .eq("invoice_id", inv.id);
-    const items = (data || []).map((i: any) => ({
+    const items = (inv.items || []).map((i: any) => ({
       ...i,
       quantity: Number(i.quantity),
       price: Number(i.price),
       total: Number(i.total),
-      unit: i.unit || "pcs", // Map unit from DB
+      unit: i.unit || "pcs",
     }));
     setViewingInvoice({ ...inv, items: items });
   };

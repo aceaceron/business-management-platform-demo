@@ -19,17 +19,20 @@ export function ReceiptStats({
   const calculateTotal = (
     filterFn: (item: AcknowledgementReceipt) => boolean,
   ) => {
-    return data.filter(filterFn).reduce((sum, item) => {
-      const target = displayCurrency === "ORIGINAL" ? "PHP" : displayCurrency;
-      const { value } = convertAmount(
-        item.amount,
-        item.currency,
-        target,
-        item.status,
-        exchangeRates,
-      );
-      return sum + value;
-    }, 0);
+    return data
+      .filter((item) => !item.archived)
+      .filter(filterFn)
+      .reduce((sum, item) => {
+        const target = displayCurrency === "ORIGINAL" ? "PHP" : displayCurrency;
+        const { value } = convertAmount(
+          item.amount,
+          item.currency,
+          target,
+          item.status,
+          exchangeRates,
+        );
+        return sum + value;
+      }, 0);
   };
 
   const summaryCurrencySymbol =
@@ -45,7 +48,6 @@ export function ReceiptStats({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      {/* 1. Total Receipts */}
       <motion.div variants={itemVariants}>
         <Card>
           <CardContent className="px-4 py-0.1 flex items-center justify-between">
@@ -67,7 +69,6 @@ export function ReceiptStats({
         </Card>
       </motion.div>
 
-      {/* 2. Paid */}
       <motion.div variants={itemVariants}>
         <Card>
           <CardContent className="px-4 py-0.1 flex items-center justify-between">
@@ -90,7 +91,6 @@ export function ReceiptStats({
         </Card>
       </motion.div>
 
-      {/* 3. Pending */}
       <motion.div variants={itemVariants}>
         <Card>
           <CardContent className="px-4 py-0.1 flex items-center justify-between">

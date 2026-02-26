@@ -11,8 +11,12 @@ interface DeliveryReceiptStatsProps {
 }
 
 export function DeliveryReceiptStats({ receipts }: DeliveryReceiptStatsProps) {
-  const totalDeliveries = receipts.length;
-  const outgoingDeliveries = receipts.filter(
+  // Filter out archived delivery receipts first
+  const activeReceipts = receipts.filter((r) => !r.archived);
+
+  const totalDeliveries = activeReceipts.length;
+  
+  const outgoingDeliveries = activeReceipts.filter(
     (r) => r.status === "outgoing",
   ).length;
 

@@ -246,14 +246,25 @@ export function DeliveryReceiptForm({
                       <label className="text-sm font-medium">
                         Date<span className="text-red-600"> *</span>
                       </label>
-                      <input
-                        type="date"
-                        value={formData.date}
-                        onChange={(e) =>
-                          setFormData({ ...formData, date: e.target.value })
-                        }
-                        className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={formData.date}
+                          onChange={(e) =>
+                            setFormData({ ...formData, date: e.target.value })
+                          }
+                          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 w-full pr-8"
+                        />
+                        {formData.date && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData({ ...formData, date: "" })}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">

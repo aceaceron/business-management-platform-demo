@@ -1,9 +1,3 @@
-// ============================================
-// AR Handlers - Complete with JSON handling
-// Use this to replace or update your AR handler functions
-// ============================================
-
-import { supabase } from "@/lib/supabase";
 import { AcknowledgementReceipt, Client } from "@/types";
 
 interface ARHandlersProps {
@@ -52,16 +46,10 @@ export function createARHandlers(props: ARHandlersProps) {
       return;
     }
 
-    // Server-side duplicate check for DR number
-    const { data: existing } = await supabase
-      .from("acknowledgement_receipts")
-      .select("id")
-      .eq("dr_number", arFormData.dr_number)
-      .limit(1);
-
-    if (existing && existing.length > 0) {
-      const foundId = existing[0].id;
-      if (!editingArId || foundId !== editingArId) {
+    // Local duplicate check for DR number
+    const existing = acknowledgementReceipts.find(ar => ar.dr_number === arFormData.dr_number);
+    if (existing) {
+      if (!editingArId || existing.id !== editingArId) {
         setValidationError(
           `AR number "${arFormData.dr_number}" already exists. Please use a different AR number.`,
         );
@@ -72,7 +60,6 @@ export function createARHandlers(props: ARHandlersProps) {
     const clientName =
       clients.find((c) => c.id === arFormData.client_id)?.name || "Unknown";
 
-    // ✨ Prepare data with JSON stringification for linked_invoices
     const baseData = {
       ar_number: arFormData.ar_number || "AUTO",
       manual_receipt_number: arFormData.manual_receipt_number || null,
@@ -86,53 +73,30 @@ export function createARHandlers(props: ARHandlersProps) {
       business_type: arFormData.business_type || "Consignment",
       payment_terms: arFormData.payment_terms || "30 Days",
       payment_mode_details: arFormData.payment_mode_details || null,
-
-      // ✨ CRITICAL: Convert array to JSON string for JSONB storage
       linked_invoices: JSON.stringify(arFormData.linked_invoices || []),
-
       received_by_id: arFormData.received_by_id || null,
       receipt_type: arFormData.receipt_type || "Acknowledgement Receipt",
     };
 
     if (editingArId) {
-      // Update existing AR
-      await supabase
-        .from("acknowledgement_receipts")
-        .update(baseData)
-        .eq("id", editingArId);
-
+      // Update existing AR locally
       setAcknowledgementReceipts(
         acknowledgementReceipts.map((ar) =>
           ar.id === editingArId
-            ? { ...ar, ...baseData, client: clientName }
+            ? { ...ar, ...baseData, client: clientName } as AcknowledgementReceipt
             : ar,
         ),
       );
     } else {
-      // Create new AR
-      const { data, error } = await supabase
-        .from("acknowledgement_receipts")
-        .insert([{ ...baseData, archived: false }])
-        .select();
-
-      if (error) {
-        setValidationError(error.message);
-        return;
-      }
-
-      if (data && data[0]) {
-        setAcknowledgementReceipts([
-          { ...data[0], client: clientName } as AcknowledgementReceipt,
-          ...acknowledgementReceipts,
-        ]);
-      }
+      // Create new AR locally
+      const newAR = { id: `ar-${Date.now()}`, ...baseData, archived: false, client: clientName } as AcknowledgementReceipt;
+      setAcknowledgementReceipts([newAR, ...acknowledgementReceipts]);
     }
 
     resetForms();
   };
 
   const handleEditAR = async (ar: AcknowledgementReceipt) => {
-    // ✨ Parse JSON string back to array for form
     let parsedInvoices: string[] = [];
     try {
       parsedInvoices = ar.linked_invoices ? JSON.parse(ar.linked_invoices) : [];
@@ -141,7 +105,6 @@ export function createARHandlers(props: ARHandlersProps) {
       parsedInvoices = [];
     }
 
-    // Parse payment_mode_details if it exists
     let parsedPaymentDetails = null;
     if (ar.payment_mode_details) {
       try {
@@ -167,7 +130,7 @@ export function createARHandlers(props: ARHandlersProps) {
       business_type: ar.business_type || "Consignment",
       payment_terms: ar.payment_terms || "30 Days",
       payment_mode_details: parsedPaymentDetails,
-      linked_invoices: parsedInvoices, // ✨ Array for form
+      linked_invoices: parsedInvoices, 
       received_by_id: ar.received_by_id || "",
       receipt_type: ar.receipt_type || "Acknowledgement Receipt",
     });
@@ -177,7 +140,6 @@ export function createARHandlers(props: ARHandlersProps) {
   };
 
   const handleDuplicateAR = async (ar: AcknowledgementReceipt) => {
-    // ✨ Parse JSON string back to array
     let parsedInvoices: string[] = [];
     try {
       parsedInvoices = ar.linked_invoices ? JSON.parse(ar.linked_invoices) : [];
@@ -199,38 +161,32 @@ export function createARHandlers(props: ARHandlersProps) {
     }
 
     setArFormData({
-      ar_number: "", // Clear AR number for duplicate
-      manual_receipt_number: "", // Clear receipt number
-      dr_number: "", // Will auto-generate
+      ar_number: "", 
+      manual_receipt_number: "", 
+      dr_number: "", 
       client_id: ar.client_id || "",
       amount: Number(ar.amount),
-      date: new Date().toISOString().split("T")[0], // Today's date
+      date: new Date().toISOString().split("T")[0], 
       payment_mode: ar.payment_mode,
-      status: "pending", // Reset to pending
+      status: "pending", 
       currency: ar.currency,
       business_type: ar.business_type || "Consignment",
       payment_terms: ar.payment_terms || "30 Days",
       payment_mode_details: parsedPaymentDetails,
-      linked_invoices: parsedInvoices, // ✨ Same invoices
+      linked_invoices: parsedInvoices, 
       received_by_id: ar.received_by_id || "",
       receipt_type: ar.receipt_type || "Acknowledgement Receipt",
     });
 
-    setEditingArId(null); // Not editing, creating new
+    setEditingArId(null); 
     setArFormVisible(true);
   };
 
   const handleViewAR = (ar: AcknowledgementReceipt) => {
-    // View doesn't need parsing - modal will handle it
     setViewingAR(ar);
   };
 
   const handleUpdateARStatus = async (id: string, newStatus: string) => {
-    await supabase
-      .from("acknowledgement_receipts")
-      .update({ status: newStatus })
-      .eq("id", id);
-
     setAcknowledgementReceipts(
       acknowledgementReceipts.map((ar) =>
         ar.id === id ? { ...ar, status: newStatus as any } : ar,
@@ -244,17 +200,12 @@ export function createARHandlers(props: ARHandlersProps) {
   ) => {
     if (action === "delete") {
       if (confirm("Are you sure you want to delete this receipt?")) {
-        await supabase.from("acknowledgement_receipts").delete().eq("id", id);
         setAcknowledgementReceipts(
           acknowledgementReceipts.filter((ar) => ar.id !== id),
         );
       }
     } else {
       const archived = action === "archive";
-      await supabase
-        .from("acknowledgement_receipts")
-        .update({ archived })
-        .eq("id", id);
       setAcknowledgementReceipts(
         acknowledgementReceipts.map((ar) =>
           ar.id === id ? { ...ar, archived } : ar,
@@ -273,9 +224,6 @@ export function createARHandlers(props: ARHandlersProps) {
   };
 }
 
-// ============================================
-// Helper function to generate next manual receipt number
-// ============================================
 export const getNextManualReceiptNumber = (
   existingReceipts: AcknowledgementReceipt[],
 ): string => {
@@ -292,9 +240,6 @@ export const getNextManualReceiptNumber = (
   return String(maxNumber + 1).padStart(4, "0");
 };
 
-// ============================================
-// Helper function to generate next DR number
-// ============================================
 export const getNextDRNumber = (
   existingReceipts: AcknowledgementReceipt[],
 ): string => {

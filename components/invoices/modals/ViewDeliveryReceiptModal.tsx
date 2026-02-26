@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { X, Download, Printer, Truck } from "lucide-react";
@@ -7,6 +8,7 @@ import {
   modalVariants,
   handleDownloadInvoicePDF,
 } from "@/lib/utils-invoices";
+import { generateDummyData } from "@/lib/dummyData"; // Adjust path if needed
 
 // Print stylesheet
 const PRINT_STYLE_ID = "dr-print-styles";
@@ -24,7 +26,7 @@ function ensurePrintStyles() {
         print-color-adjust: exact;
       }
       body > * { display: none !important; }
-      #dr_print_clone {
+      #__dr_print_clone__ {
         display: block !important;
         position: static !important;
         width: 210mm !important;
@@ -35,13 +37,44 @@ function ensurePrintStyles() {
         padding: 20mm 18mm !important;
         box-sizing: border-box !important;
       }
-      #dr_print_clone .print-grey-row {
+      #__dr_print_clone__ .print-grey-row {
         background-color: #f3f4f6 !important;
       }
       @page { size: A4 portrait; margin: 0; }
     }
   `;
   document.head.appendChild(s);
+}
+
+// Convert all <img> src values inside an element to base64 data URLs so they
+// render correctly when the innerHTML is copied into a sandboxed iframe/PDF.
+async function convertImagesToBase64(elementId: string): Promise<() => void> {
+  const el = document.getElementById(elementId);
+  if (!el) return () => {};
+  const imgs = Array.from(el.querySelectorAll<HTMLImageElement>("img"));
+  const originals = imgs.map((img) => img.src);
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (!img.src || img.src.startsWith("data:")) return resolve();
+          const canvas = document.createElement("canvas");
+          const image = new Image();
+          image.crossOrigin = "anonymous";
+          image.onload = () => {
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            canvas.getContext("2d")?.drawImage(image, 0, 0);
+            try { img.src = canvas.toDataURL("image/png"); } catch {}
+            resolve();
+          };
+          image.onerror = () => resolve();
+          image.src = img.src;
+        }),
+    ),
+  );
+  // Return a restore function
+  return () => { imgs.forEach((img, i) => { img.src = originals[i]; }); };
 }
 
 function handlePrint(sourceId: string) {
@@ -83,6 +116,52 @@ export function ViewDeliveryReceiptModal({
   clients,
   employees,
 }: ViewDRModalProps) {
+  // --- Dynamic Company Settings ---
+  const [companyInfo, setCompanyInfo] = useState({
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+    phone: "",
+    email: "",
+    logo_url: "",
+    show_company_name_pdf: true,
+    show_address_pdf: true,
+    show_proprietor_pdf: true,
+    show_tin_pdf: true,
+    show_phone_pdf: true,
+    show_email_pdf: true,
+    show_logo_pdf: true,
+  });
+
+  useEffect(() => {
+    function fetchCompanySettings() {
+      if (!data) return;
+      
+      const { companyInfo: cData } = generateDummyData();
+
+      if (cData) {
+        setCompanyInfo({
+          company_name: cData.company_name || "",
+          address: cData.address || "",
+          proprietor: cData.proprietor || "",
+          tin: cData.tin || "",
+          phone: cData.phone || "",
+          email: cData.email || "",
+          logo_url: cData.logo_url || "",
+          show_company_name_pdf: cData.show_company_name_pdf ?? true,
+          show_address_pdf: cData.show_address_pdf ?? true,
+          show_proprietor_pdf: cData.show_proprietor_pdf ?? true,
+          show_tin_pdf: cData.show_tin_pdf ?? true,
+          show_phone_pdf: cData.show_phone_pdf ?? true,
+          show_email_pdf: cData.show_email_pdf ?? true,
+          show_logo_pdf: cData.show_logo_pdf ?? true,
+        });
+      }
+    }
+    fetchCompanySettings();
+  }, [data]);
+
   const getEmployeeName = (id?: string) => {
     if (!id) return "";
     const e = employees.find((e) => e.id === id);
@@ -154,14 +233,16 @@ export function ViewDeliveryReceiptModal({
                   variant="outline"
                   size="sm"
                   className="gap-2"
-                  onClick={() =>
+                  onClick={async () => {
+                    const restore = await convertImagesToBase64("dr-modal-content");
                     handleDownloadInvoicePDF(
                       data as any,
                       "dr-modal-content",
                       data.client,
                       `${data.dr_number}-${data.client}-DeliveryReceipt`,
-                    )
-                  }
+                    );
+                    setTimeout(restore, 5000);
+                  }}
                 >
                   <Download className="w-4 h-4" /> Download PDF
                 </Button>
@@ -184,44 +265,48 @@ export function ViewDeliveryReceiptModal({
               }}
             >
               {/* HEADER */}
-              <div
-                className="flex justify-between items-start"
-                style={{ marginBottom: "6mm" }}
+          <div style={{ marginBottom: "1.5rem" }}>
+            {companyInfo.show_logo_pdf && companyInfo.logo_url && (
+              <div style={{ marginTop: "-10mm", marginBottom: "4px" }}>
+                <img
+                  src={companyInfo.logo_url}
+                  alt="Company Logo"
+                  style={{ maxHeight: "70px", objectFit: "contain" }}
+                />
+              </div>
+            )}
+          <div className="flex justify-between items-start">
+            <div style={{ width: "65%" }}>
+              <h1
+                className="font-bold"
+                style={{
+                  fontSize: "19px",
+                  lineHeight: "1.2",
+                  marginBottom: "4px",
+                }}
               >
-                {/* Left – company */}
-                <div style={{ width: "55%" }}>
-                  <h1
-                    className="font-bold"
-                    style={{
-                      fontSize: "19px",
-                      lineHeight: "1.2",
-                      marginBottom: "4px",
-                    }}
-                  >
-                    CrownFoods Food Products Manufacturing
-                  </h1>
-                  <p
-                    className="italic"
-                    style={{
-                      fontSize: "11px",
-                      lineHeight: "1.5",
-                      color: "#333",
-                    }}
-                  >
-                    Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal,
-                    1920
-                  </p>
-                  <p
-                    className="italic"
-                    style={{
-                      fontSize: "11px",
-                      lineHeight: "1.5",
-                      color: "#333",
-                    }}
-                  >
-                    VAT Reg TIN 121-212-536-00000
-                  </p>
-                </div>
+                {companyInfo.company_name}
+              </h1>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.address}
+              </p>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.proprietor}
+              </p>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.tin}
+              </p>
+              {companyInfo.show_phone_pdf && companyInfo.phone && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.phone}
+                </p>
+              )}
+              {companyInfo.show_email_pdf && companyInfo.email && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.email}
+                </p>
+              )}
+            </div>
 
                 {/* Right – title */}
                 <div className="text-right" style={{ width: "45%" }}>
@@ -235,6 +320,7 @@ export function ViewDeliveryReceiptModal({
                     Delivery Receipt
                   </h2>
                 </div>
+              </div>
               </div>
 
               {/* DATE / RECEIPT # / BUSINESS TYPE block */}

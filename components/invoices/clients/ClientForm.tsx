@@ -1,8 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, X, Check } from "lucide-react"; // Added Check icon
-// Assumes these variants exist in your utils, same as InvoiceForm
+import { AlertTriangle, X, Check } from "lucide-react"; 
 import { backdropVariants, modalVariants } from "@/lib/utils-invoices";
 
 interface ClientFormProps {
@@ -26,14 +25,12 @@ export function ClientForm({
   validationError,
   categories,
 }: ClientFormProps) {
-  // Determine if TIN is effectively N/A (either strictly "N/A" or null from DB)
   const isTinNA = formData.tin === "N/A" || formData.tin === null;
 
   return (
     <AnimatePresence>
       {isVisible && (
         <>
-          {/* Backdrop - Matches InvoiceForm */}
           <motion.div
             variants={backdropVariants}
             initial="hidden"
@@ -43,7 +40,6 @@ export function ClientForm({
             onClick={onCancel}
           />
 
-          {/* Modal Container - Matches InvoiceForm */}
           <motion.div
             key="client-form-modal"
             variants={modalVariants}
@@ -53,7 +49,6 @@ export function ClientForm({
             className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl z-70"
           >
             <Card className="border-primary/20 shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden">
-              {/* Header with Title and Close Button */}
               <CardHeader className="flex flex-row items-center justify-between border-b">
                 <CardTitle className="text-lg">
                   {isEditing ? "Edit Account" : "Register New Account"}
@@ -68,11 +63,8 @@ export function ClientForm({
                 </Button>
               </CardHeader>
 
-              {/* Scrollable Form Content */}
               <CardContent className="overflow-y-auto space-y-6 pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
-                {/* Grid Layout */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Row 1: Account Name & Category */}
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">
                       Account Name <span className="text-red-500">*</span>
@@ -105,7 +97,6 @@ export function ClientForm({
                     </select>
                   </div>
 
-                  {/* Row 2: Status & TIN */}
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">Status</label>
                     <select
@@ -160,7 +151,6 @@ export function ClientForm({
                     </div>
                   </div>
 
-                  {/* Row 3: Phone & Email */}
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">Phone</label>
                     <input
@@ -187,7 +177,6 @@ export function ClientForm({
                     />
                   </div>
 
-                  {/* Row 4: Address (Full Width) */}
                   <div className="flex flex-col gap-2 md:col-span-2">
                     <label className="text-sm font-medium">Address</label>
                     <input
@@ -203,7 +192,6 @@ export function ClientForm({
                 </div>
               </CardContent>
 
-              {/* Footer Actions - Matches InvoiceForm */}
               <div className="px-4 py-4 pb-0 border-t flex items-center justify-between bg-card">
                 <div className="flex gap-3">
                   <Button type="button" onClick={onSubmit} className="px-8">

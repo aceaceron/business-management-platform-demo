@@ -18,19 +18,24 @@ export function InvoiceStats({
   useRealTimeForPaid,
 }: InvoiceStatsProps) {
   const calculateTotal = (filterFn: (i: Invoice) => boolean) => {
-    return invoices.filter(filterFn).reduce((sum, inv) => {
-      const target = displayCurrency === "ORIGINAL" ? "PHP" : displayCurrency;
-      const { value } = convertAmount(
-        inv.amount,
-        inv.currency,
-        target,
-        inv.status,
-        exchangeRates,
-        inv.payment_exchange_rate,
-        useRealTimeForPaid
-      );
-      return sum + value;
-    }, 0);
+    return invoices
+      // 1. Exclude archived invoices first
+      .filter((inv) => !inv.archived) 
+      // 2. Then apply the specific filter (Paid, Outstanding, or All)
+      .filter(filterFn)
+      .reduce((sum, inv) => {
+        const target = displayCurrency === "ORIGINAL" ? "PHP" : displayCurrency;
+        const { value } = convertAmount(
+          inv.amount,
+          inv.currency,
+          target,
+          inv.status,
+          exchangeRates,
+          inv.payment_exchange_rate,
+          useRealTimeForPaid
+        );
+        return sum + value;
+      }, 0);
   };
 
   const summaryCurrencySymbol =

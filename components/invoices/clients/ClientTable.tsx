@@ -47,7 +47,6 @@ interface ClientTableProps {
   onSelectAll: () => void;
   onUnselectAll: () => void;
 
-  // New Internal Toolbar Props
   searchTerm: string;
   onSearchChange: (term: string) => void;
   isArchivedView: boolean;
@@ -55,7 +54,6 @@ interface ClientTableProps {
   onBulkAction: (type: "archive" | "unarchive" | "delete") => void;
   onRefresh: () => void;
 
-  // Year Filter Props
   selectedYear: string;
   setSelectedYear: (year: string) => void;
   availableYears: string[];
@@ -98,9 +96,7 @@ export function ClientTable({
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <Card className="flex flex-col flex-1 border-primary/20 shadow-sm overflow-hidden gap-0 py-1.5">
-        {/* --- Toolbar / Action Bar --- */}
         <div className="px-4 py-2 flex flex-col md:flex-row gap-4 justify-between items-center shrink-0 border-b">
-          {/* Search Input */}
           <div className="relative w-full md:w-72">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <input
@@ -112,7 +108,6 @@ export function ClientTable({
             />
           </div>
 
-          {/* Actions */}
           <div className="flex items-center gap-2 w-full md:w-auto justify-end">
             <AnimatePresence>
               {selectedIds.length > 0 && (
@@ -123,7 +118,6 @@ export function ClientTable({
                   exit={{ width: 0, opacity: 0, x: 20 }}
                   className="flex items-center gap-2 overflow-hidden mr-2"
                 >
-                  {/* Edit for Single Selection */}
                   <AnimatePresence>
                     {selectedIds.length === 1 && (
                       <motion.div
@@ -217,7 +211,6 @@ export function ClientTable({
               </Tooltip>
             </TooltipProvider>
 
-            {/* Year Filter */}
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
@@ -282,7 +275,6 @@ export function ClientTable({
                       Contact {getSortIcon("email")}
                     </Button>
                   </TableHead>
-                  {/* Updated Address Column Header: whitespace-nowrap and w-[1%] (dynamic width) */}
                   <TableHead className="py-1 px-2 w-[1%] whitespace-nowrap text-left">
                     Address
                   </TableHead>
@@ -337,7 +329,6 @@ export function ClientTable({
                           <div className="flex flex-col">
                             <span className="font-medium">{client.name}</span>
                             <span className="text-xs text-muted-foreground">
-                              {/* DISPLAY N/A IF NULL OR EMPTY */}
                               {client.tin || "N/A"}
                             </span>
                           </div>
@@ -390,7 +381,6 @@ export function ClientTable({
                             </span>
                           </div>
                         </TableCell>
-                        {/* Updated Address Cell: Removed truncation/max-width, added whitespace-nowrap */}
                         <TableCell className="py-1 px-2 whitespace-nowrap text-left">
                           <div
                             className="flex items-center gap-1 text-sm text-muted-foreground"

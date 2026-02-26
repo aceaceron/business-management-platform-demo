@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
-import { Users, ShoppingBag, Building2 } from "lucide-react";
+import { Users, Wallet, Building2 } from "lucide-react";
 import { Client } from "@/types";
 import { itemVariants } from "@/lib/utils-invoices";
 
@@ -9,10 +9,16 @@ interface ClientStatsProps {
 }
 
 export function ClientStats({ clients }: ClientStatsProps) {
-  const activeResellers = clients.filter(
-    (c) => c.category === "Reseller" && c.status === "active",
-  ).length;
-  const topSpender = clients.reduce(
+  // 1. Filter out archived clients first
+  const activeClients = clients.filter((client) => !client.archived);
+
+  // 2. Base calculations on activeClients
+  const overallTotalSpent = activeClients.reduce(
+    (sum, current) => sum + (current.total_spent || 0),
+    0
+  );
+
+  const topSpender = activeClients.reduce(
     (prev, current) =>
       prev.total_spent > current.total_spent ? prev : current,
     { name: "None", total_spent: 0 },
@@ -27,8 +33,9 @@ export function ClientStats({ clients }: ClientStatsProps) {
               <p className="text-xs font-medium text-muted-foreground leading-tight">
                 Total Accounts
               </p>
+              {/* 3. Use activeClients.length here */}
               <p className="text-lg font-bold leading-none mt-0.5">
-                {clients.length}
+                {activeClients.length}
               </p>
             </div>
             <div className="h-6 w-6 rounded-full bg-blue-100 flex items-center justify-center">
@@ -42,14 +49,14 @@ export function ClientStats({ clients }: ClientStatsProps) {
           <CardContent className="px-4 py-0.1 flex items-center justify-between">
             <div className="flex flex-col justify-center">
               <p className="text-xs font-medium text-muted-foreground leading-tight">
-                Active Resellers
+                Overall Total Spent
               </p>
               <p className="text-lg font-bold leading-none mt-0.5">
-                {activeResellers}
+                ₱{overallTotalSpent.toLocaleString()}
               </p>
             </div>
             <div className="h-6 w-6 rounded-full bg-purple-100 flex items-center justify-center">
-              <ShoppingBag className="h-3 w-3 text-purple-600" />
+              <Wallet className="h-3 w-3 text-purple-600" />
             </div>
           </CardContent>
         </Card>

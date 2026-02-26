@@ -89,7 +89,6 @@ export function AcknowledgementReceiptTable({
   availableYears,
 }: ARTableProps) {
 
-  // UPDATED: Logic to handle 2 clients as "A and B", and >2 as "A, B and X more"
   const getClientDisplay = (ar: AcknowledgementReceipt) => {
     const linkedClients: string[] = (ar as any).linked_clients || [];
 
@@ -100,16 +99,11 @@ export function AcknowledgementReceiptTable({
     const uniqueClients = Array.from(new Set(linkedClients)).filter(Boolean);
 
     if (uniqueClients.length === 0) return ar.client;
-    
-    // Case 1: Single Client
     if (uniqueClients.length === 1) return uniqueClients[0];
-
-    // Case 2: Exactly Two Clients -> "Account A and Account B"
     if (uniqueClients.length === 2) {
       return `${uniqueClients[0]} and ${uniqueClients[1]}`;
     }
 
-    // Case 3: More than Two -> "Account A, Account B, and X more"
     const firstTwo = uniqueClients.slice(0, 2);
     const remaining = uniqueClients.length - 2;
 
@@ -122,7 +116,6 @@ export function AcknowledgementReceiptTable({
     return "-";
   };
 
-  // Helper to format date as "Feb. 01, 2026"
   const formatDate = (dateString: string) => {
     if (!dateString) return "-";
     const date = new Date(dateString);

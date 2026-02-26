@@ -18,16 +18,11 @@ const backdropVariants: Variants = {
 interface EmployeeSelectorProps {
   isOpen: boolean;
   onClose: () => void;
-  employees: {
-    id: string;
-    full_name: string;
-    department: string;
-    position: string;
-  }[];
+  employees: any[]; // Relaxed type to accommodate both DB and Dummy schemas
   onSelect: (employeeId: string) => void;
   selectedId: string | null;
   title: string;
-  filterDepartment?: string; // Optional: "Sales", "Operations", etc. - NOW IGNORED
+  filterDepartment?: string;
 }
 
 export function EmployeeSelector({
@@ -46,10 +41,10 @@ export function EmployeeSelector({
     if (isOpen) setSearchTerm("");
   }, [isOpen]);
 
-  // Filter Logic - RESTRICTION REMOVED
+  // Filter Logic - Safely fallback to 'name' if 'full_name' is missing
   const filteredEmployees = employees.filter((e) => {
-    // We intentionally ignore filterDepartment to show all employees
-    const matchesSearch = e.full_name
+    const empName = e.full_name || e.name || "";
+    const matchesSearch = empName
       .toLowerCase()
       .includes(searchTerm.toLowerCase());
     return matchesSearch;
@@ -131,13 +126,13 @@ export function EmployeeSelector({
                       {dept}
                     </h4>
                     {groupedEmployees[dept].map((emp) => {
-                      const isSelected = selectedId === emp.id;
+                      const isSelected = String(selectedId) === String(emp.id);
                       return (
                         <div
                           key={emp.id}
                           className="flex items-center gap-3 px-3 py-2 hover:bg-muted rounded-md cursor-pointer text-sm group transition-colors"
                           onClick={() => {
-                            onSelect(emp.id);
+                            onSelect(String(emp.id));
                             onClose();
                           }}
                         >
@@ -151,9 +146,10 @@ export function EmployeeSelector({
                             {isSelected && <Check className="w-3 h-3" />}
                           </div>
                           <div className="flex flex-col">
-                            <span className="font-medium">{emp.full_name}</span>
+                            {/* Safely display full_name or name */}
+                            <span className="font-medium">{emp.full_name || emp.name}</span>
                             <span className="text-xs text-muted-foreground flex items-center gap-1">
-                              {emp.position}
+                              {emp.position || "Employee"}
                             </span>
                           </div>
                         </div>

@@ -1,6 +1,4 @@
-"use client"
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence, Variants } from "framer-motion";
 import {
   Loader2,
@@ -22,9 +20,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+// IMPORT DUMMY DATA INSTEAD OF SUPABASE
+import { generateDummyData } from "@/lib/dummyData"; 
+
 // Hooks
-import { useInvoiceData } from "@/hooks/useInvoiceData";
 import { useFormState } from "@/hooks/useFormState";
+
+// Handlers
+import { createInvoiceHandlers } from "@/handlers/invoiceHandlers";
+import { createDRHandlers } from "@/handlers/drHandlers";
+import {
+  createSharedHandlers,
+  filterList,
+  sortData,
+} from "@/handlers/sharedHandlers";
 
 // Components
 import { InvoiceStats } from "@/components/invoices/sales-invoices/InvoiceStats";
@@ -66,30 +75,6 @@ const itemVariants: Variants = {
   },
 };
 
-// --- Inlined Local Helpers (Replaces external handlers) ---
-const filterList = (list: any[], numKey: string, searchTerm: string, viewArchived: boolean, selectedYear: string) => {
-  return list.filter((item) => {
-    if (!!item.archived !== viewArchived) return false;
-    if (selectedYear !== "all" && !(item.date || "").startsWith(selectedYear)) return false;
-    if (!searchTerm) return true;
-    const term = searchTerm.toLowerCase();
-    return (item[numKey]?.toLowerCase().includes(term) || item.client?.toLowerCase().includes(term));
-  });
-};
-
-const sortData = (list: any[], sortConfig: any) => {
-  return [...list].sort((a, b) => {
-    let aVal = a[sortConfig.key] || "";
-    let bVal = b[sortConfig.key] || "";
-    if (typeof aVal === 'number' && typeof bVal === 'number') {
-        return sortConfig.direction === 'asc' ? aVal - bVal : bVal - aVal;
-    }
-    return sortConfig.direction === 'asc' 
-      ? String(aVal).localeCompare(String(bVal))
-      : String(bVal).localeCompare(String(aVal));
-  });
-};
-
 export function Invoices() {
   const [activeTab, setActiveTab] = useState<
     "invoices" | "dr" | "ar" | "accounts"
@@ -117,30 +102,62 @@ export function Invoices() {
     onConfirm: async () => {},
   });
 
-  const dataHook = useInvoiceData();
-  const formHook = useFormState();
+  // LOCAL STATE REPLACING SUPABASE DATA HOOK
+  const [loading, setLoading] = useState(true);
+  const [exchangeRates] = useState<Record<string, number>>({ USD: 0.017, EUR: 0.016, PHP: 1 });
+  const [displayCurrency] = useState<any>("ORIGINAL");
+  const [useRealTimeForPaid] = useState<boolean>(false);
+  const [selectedYear, setSelectedYear] = useState<string>("all");
+  const [availableYears, setAvailableYears] = useState<string[]>([]);
+  
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [deliveryReceipts, setDeliveryReceipts] = useState<any[]>([]);
+  const [acknowledgementReceipts, setAcknowledgementReceipts] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
+  const [inventory, setInventory] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
 
-  const {
-    loading,
-    exchangeRates,
-    displayCurrency,
-    useRealTimeForPaid,
-    selectedYear,
-    setSelectedYear,
-    invoices,
-    setInvoices,
-    deliveryReceipts,
-    setDeliveryReceipts,
-    acknowledgementReceipts,
-    setAcknowledgementReceipts,
-    clients,
-    setClients,
-    inventory,
-    employees,
-    availableYears,
-    deductStock,
-    fetchData,
-  } = dataHook;
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const dummy = generateDummyData();
+      
+      setInvoices(dummy.invoices || []);
+      setInventory(dummy.inventory || []);
+      setEmployees(dummy.employees || []);
+      
+      const mockClients = [
+        { id: 'c1', name: 'Mock Client 1', category: 'Retailer', status: 'active', email: 'c1@example.com', phone: '123-4567', address: '123 Street', tin: '111-111-111', purchase_count: 3, total_spent: 100000, archived: false },
+        { id: 'c2', name: 'Mock Client 2', category: 'Wholesaler', status: 'active', email: 'c2@example.com', phone: '987-6543', address: '456 Avenue', tin: '222-222-222', purchase_count: 2, total_spent: 43000, archived: false },
+        { id: 'c3', name: 'Mock Client 3', category: 'Consumer', status: 'active', email: 'c3@example.com', phone: '555-0000', address: '789 Road', tin: '333-333-333', purchase_count: 1, total_spent: 15000, archived: false },
+        { id: 'c4', name: 'Mock Client 4', category: 'Reseller', status: 'inactive', email: 'c4@example.com', phone: '111-2222', address: '321 Blvd', tin: '444-444-444', purchase_count: 1, total_spent: 40000, archived: false },
+        { id: 'c5', name: 'Mock Client 5', category: 'Government', status: 'active', email: 'c5@example.com', phone: '333-4444', address: '654 Court', tin: '555-555-555', purchase_count: 1, total_spent: 12000, archived: false },
+      ];
+      setClients(mockClients);
+      
+      // FETCHING DRs AND ARs FROM DUMMY DATA
+      setDeliveryReceipts(dummy.deliveryReceipts || []);
+      setAcknowledgementReceipts(dummy.acknowledgementReceipts || []);
+      
+      const currentYear = new Date().getFullYear().toString();
+      setAvailableYears([currentYear, (parseInt(currentYear) - 1).toString()]);
+    } catch (error) {
+      console.error("Error loading dummy data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const deductStock = async () => {
+    return Promise.resolve();
+  };
+  // END REPLACEMENT STATE
+
+  const formHook = useFormState();
 
   const {
     viewingInvoice,
@@ -197,11 +214,23 @@ export function Invoices() {
   } = formHook;
 
   const sortedInvoices = sortData(
-    filterList(invoices, "invoice_number", searchTerm, viewArchived, selectedYear),
+    filterList(
+      invoices,
+      "invoice_number",
+      searchTerm,
+      viewArchived,
+      selectedYear
+    ),
     invoiceSort
   );
   const sortedDRs = sortData(
-    filterList(deliveryReceipts, "dr_number", searchTerm, viewArchived, selectedYear),
+    filterList(
+      deliveryReceipts,
+      "dr_number",
+      searchTerm,
+      viewArchived,
+      selectedYear
+    ),
     drSort
   );
   const sortedClients = sortData(
@@ -262,7 +291,6 @@ export function Invoices() {
     setSelectedIds(allVisibleIds);
   };
   const handleUnselectAll = () => setSelectedIds([]);
-  
   const handleTabChange = (tab: any) => {
     setActiveTab(tab);
     setSearchTerm("");
@@ -270,105 +298,96 @@ export function Invoices() {
     setSelectedIds([]);
   };
 
-  // --- LOCAL MUTATION HANDLERS (Replaces external files and Supabase calls) ---
+  const sharedHandlers = createSharedHandlers({
+    invoices,
+    setInvoices,
+    deliveryReceipts,
+    setDeliveryReceipts,
+    acknowledgementReceipts,
+    setAcknowledgementReceipts,
+    clients,
+    setClients,
+    setAlertConfig: () => {},
+    deductStock,
+  });
 
-  const handleUpdateStatus = (id: string, status: string, targetTable: string) => {
-    if (targetTable === "invoice") setInvoices(prev => prev.map(i => i.id === id ? { ...i, status } : i));
-    if (targetTable === "dr") setDeliveryReceipts(prev => prev.map(d => d.id === id ? { ...d, status } : d));
-    if (targetTable === "ar") setAcknowledgementReceipts(prev => prev.map(a => a.id === id ? { ...a, status } : a));
-    if (targetTable === "client") setClients(prev => prev.map(c => c.id === id ? { ...c, status } : c));
-  };
+  const invoiceHandlers = createInvoiceHandlers({
+    clients,
+    invoices,
+    setInvoices,
+    invoiceFormData,
+    editingInvoiceId,
+    setEditingInvoiceId,
+    setInvoiceFormVisible,
+    setInvoiceFormData,
+    setValidationError,
+    resetForms,
+    setViewingInvoice,
+    updateClientStatistics: sharedHandlers.updateClientStatistics,
+  });
 
-  const handleSaveInvoice = () => {
-    setValidationError(null);
-    if (!invoiceFormData.client_id) {
-      setValidationError("Client is required.");
-      return;
-    }
-    const clientName = clients.find(c => c.id === invoiceFormData.client_id)?.name || "Unknown";
-    const subtotal = invoiceFormData.items.reduce((sum: number, item: any) => sum + item.total, 0);
-    
-    let taxAmount = 0;
-    let grandTotal = subtotal;
-    const taxRate = Number(invoiceFormData.tax_percentage) || 0;
-
-    if (invoiceFormData.tax_status === "exclusive") {
-      taxAmount = subtotal * (taxRate / 100);
-      grandTotal = subtotal + taxAmount;
-    } else if (invoiceFormData.tax_status === "inclusive") {
-      taxAmount = subtotal - subtotal / (1 + taxRate / 100);
-      grandTotal = subtotal;
-    }
-
-    const baseData = {
-      ...invoiceFormData,
-      amount: grandTotal,
-      client: clientName,
-    };
-
-    if (editingInvoiceId) {
-      setInvoices(invoices.map(inv => inv.id === editingInvoiceId ? { ...inv, ...baseData } as any : inv));
-    } else {
-      const newInvoice = {
-        ...baseData,
-        id: `inv_${Math.random()}`,
-        status: "pending",
-        archived: false
-      };
-      setInvoices([newInvoice as any, ...invoices]);
-      deductStock(invoiceFormData.items);
-    }
-    resetForms();
-  };
-
-  const handleSaveDR = () => {
-    setValidationError(null);
-    if (!drFormData.client_id) {
-      setValidationError("Client is required.");
-      return;
-    }
-    const clientName = clients.find(c => c.id === drFormData.client_id)?.name || "Unknown";
-    const subtotal = drFormData.items.reduce((sum: number, item: any) => sum + item.total, 0);
-
-    const baseData = {
-      ...drFormData,
-      amount: subtotal,
-      client: clientName,
-    };
-
-    if (editingDrId) {
-      setDeliveryReceipts(deliveryReceipts.map(dr => dr.id === editingDrId ? { ...dr, ...baseData } as any : dr));
-    } else {
-      const newDr = {
-        ...baseData,
-        id: `dr_${Math.random()}`,
-        status: "pending",
-        archived: false
-      };
-      setDeliveryReceipts([newDr as any, ...deliveryReceipts]);
-      deductStock(drFormData.items);
-    }
-    resetForms();
-  };
+  const drHandlers = createDRHandlers({
+    clients,
+    deliveryReceipts,
+    setDeliveryReceipts,
+    drFormData,
+    editingDrId,
+    setEditingDrId,
+    setDrFormVisible,
+    setDrFormData,
+    setValidationError,
+    resetForms,
+    setViewingDR,
+    deductStock,
+  });
 
   const executeAction = async (
     ids: string[],
     type: "archive" | "unarchive" | "delete",
     targetTable: string
   ) => {
-    const isArchiving = type === "archive";
+    let affectedClientIds: string[] = [];
+    if (targetTable === "invoices") {
+      const targets = invoices.filter((inv) => ids.includes(inv.id));
+      affectedClientIds = [
+        ...new Set(
+          targets.map((inv) => inv.client_id).filter(Boolean) as string[]
+        ),
+      ];
+    }
 
     if (type === "delete") {
-      if (targetTable === "invoices") setInvoices(invoices.filter((inv) => !ids.includes(inv.id)));
-      if (targetTable === "delivery_receipts") setDeliveryReceipts(deliveryReceipts.filter((d) => !ids.includes(d.id)));
-      if (targetTable === "acknowledgement_receipts") setAcknowledgementReceipts(acknowledgementReceipts.filter((a) => !ids.includes(a.id)));
-      if (targetTable === "clients") setClients(clients.filter((c) => !ids.includes(c.id)));
+      if (targetTable === "invoices")
+        setInvoices(invoices.filter((inv) => !ids.includes(inv.id)));
+      if (targetTable === "delivery_receipts")
+        setDeliveryReceipts(
+          deliveryReceipts.filter((d) => !ids.includes(d.id))
+        );
+      if (targetTable === "acknowledgement_receipts")
+        setAcknowledgementReceipts(
+          acknowledgementReceipts.filter((a) => !ids.includes(a.id))
+        );
+      if (targetTable === "clients")
+        setClients(clients.filter((c) => !ids.includes(c.id)));
     } else {
-      const updateFn = (item: any) => ids.includes(item.id) ? { ...item, archived: isArchiving } : item;
+      const isArchiving = type === "archive";
+      const updateFn = (item: any) =>
+        ids.includes(item.id) ? { ...item, archived: isArchiving } : item;
+      
       if (targetTable === "invoices") setInvoices(invoices.map(updateFn));
-      if (targetTable === "delivery_receipts") setDeliveryReceipts(deliveryReceipts.map(updateFn));
-      if (targetTable === "acknowledgement_receipts") setAcknowledgementReceipts(acknowledgementReceipts.map(updateFn));
+      if (targetTable === "delivery_receipts")
+        setDeliveryReceipts(deliveryReceipts.map(updateFn));
+      if (targetTable === "acknowledgement_receipts")
+        setAcknowledgementReceipts(acknowledgementReceipts.map(updateFn));
       if (targetTable === "clients") setClients(clients.map(updateFn));
+    }
+
+    if (targetTable === "invoices" && affectedClientIds.length > 0) {
+      await Promise.all(
+        affectedClientIds.map((id) =>
+          sharedHandlers.updateClientStatistics(id)
+        )
+      );
     }
 
     setSelectedIds([]);
@@ -489,6 +508,7 @@ export function Invoices() {
     }
     const today = new Date().toISOString().split("T")[0];
 
+    // Convert empty or "N/A" TIN to null
     let finalTin = clientFormData.tin ? clientFormData.tin.trim() : null;
     if (finalTin === "" || finalTin?.toLowerCase() === "n/a") {
       finalTin = null;
@@ -504,28 +524,53 @@ export function Invoices() {
       tin: finalTin,
     };
 
-    if (editingClientId) {
-        setClients(clients.map((c: any) => c.id === editingClientId ? { ...c, ...baseData } : c));
-        
+    try {
+      if (editingClientId) {
+        setClients(
+          clients.map((c: any) =>
+            c.id === editingClientId ? { ...c, ...baseData } : c
+          )
+        );
         if (invoices.length > 0)
-          setInvoices(invoices.map((inv: any) => inv.client_id === editingClientId ? { ...inv, client: baseData.name } : inv));
+          setInvoices(
+            invoices.map((inv: any) =>
+              inv.client_id === editingClientId
+                ? { ...inv, client: baseData.name }
+                : inv
+            )
+          );
         if (deliveryReceipts.length > 0)
-          setDeliveryReceipts(deliveryReceipts.map((dr: any) => dr.client_id === editingClientId ? { ...dr, client: baseData.name } : dr));
+          setDeliveryReceipts(
+            deliveryReceipts.map((dr: any) =>
+              dr.client_id === editingClientId
+                ? { ...dr, client: baseData.name }
+                : dr
+            )
+          );
         if (acknowledgementReceipts.length > 0)
-          setAcknowledgementReceipts(acknowledgementReceipts.map((ar: any) => ar.client_id === editingClientId ? { ...ar, client: baseData.name } : ar));
-    } else {
+          setAcknowledgementReceipts(
+            acknowledgementReceipts.map((ar: any) =>
+              ar.client_id === editingClientId
+                ? { ...ar, client: baseData.name }
+                : ar
+            )
+          );
+      } else {
         const newClient = {
-            ...baseData,
-            id: `c_${Math.random()}`,
-            start_date: today,
-            purchase_count: 0,
-            total_spent: 0,
-            last_order_date: null,
-            archived: false,
+          id: `client-${Date.now()}`,
+          ...baseData,
+          start_date: today,
+          purchase_count: 0,
+          total_spent: 0,
+          last_order_date: null,
+          archived: false,
         };
-        setClients([newClient as any, ...clients]);
+        setClients([newClient, ...clients] as any);
+      }
+      resetForms();
+    } catch (error: any) {
+      setValidationError(error.message || "An unexpected error occurred.");
     }
-    resetForms();
   };
 
   const handleDuplicateAR = (ar: any) => {
@@ -548,7 +593,7 @@ export function Invoices() {
       status: "pending",
       amount: Number(ar.amount),
       linked_invoices: parsedLinkedInvoices,
-    });
+    } as any);
     setEditingArId(null);
     setArFormVisible(true);
   };
@@ -559,11 +604,13 @@ export function Invoices() {
       setValidationError("Sales invoice is required.");
       return;
     }
-    const clientName = clients.find((c: any) => c.id === arFormData.client_id)?.name || "Unknown";
+    const clientName =
+      clients.find((c: any) => c.id === arFormData.client_id)?.name ||
+      "Unknown";
 
     let finalDrNumber: string;
     if (editingArId) {
-      finalDrNumber = arFormData.dr_number || arFormData.ar_number || "";
+      finalDrNumber = (arFormData as any).dr_number || (arFormData as any).ar_number || "";
     } else {
       const yearShort = new Date().getFullYear().toString().slice(-2);
       const prefix = `SR${yearShort}-`;
@@ -585,41 +632,57 @@ export function Invoices() {
       finalDrNumber = `${prefix}${String(maxNum + 1).padStart(4, "0")}`;
     }
 
-    const linkedInvoicesForDb = Array.isArray(arFormData.linked_invoices)
-      ? JSON.stringify(arFormData.linked_invoices)
-      : arFormData.linked_invoices || "[]";
+    const linkedInvoicesForDb = Array.isArray((arFormData as any).linked_invoices)
+      ? JSON.stringify((arFormData as any).linked_invoices)
+      : (arFormData as any).linked_invoices || "[]";
 
     const baseData = {
       ar_number: finalDrNumber,
       dr_number: finalDrNumber, 
-      manual_receipt_number: arFormData.manual_receipt_number || null,
+      manual_receipt_number: (arFormData as any).manual_receipt_number || null,
       client_id: arFormData.client_id,
       amount: Number(arFormData.amount),
       date: arFormData.date || new Date().toISOString().split("T")[0],
-      payment_mode: arFormData.payment_mode,
+      payment_mode: (arFormData as any).payment_mode,
       payment_mode_details:
-        arFormData.payment_mode === "others"
-          ? arFormData.payment_mode_details
+        (arFormData as any).payment_mode === "others"
+          ? (arFormData as any).payment_mode_details
           : null,
       status: arFormData.status || "pending",
-      currency: arFormData.currency,
-      receipt_type: arFormData.receipt_type,
-      business_type: arFormData.business_type,
-      payment_terms: arFormData.payment_terms,
-      received_by_id: arFormData.received_by_id || null,
+      currency: (arFormData as any).currency,
+      receipt_type: (arFormData as any).receipt_type,
+      business_type: (arFormData as any).business_type,
+      payment_terms: (arFormData as any).payment_terms,
+      received_by_id: (arFormData as any).received_by_id || null,
       linked_invoices: linkedInvoicesForDb,
-      prepared_by_id: arFormData.prepared_by_id || null,
-      checked_by_id: arFormData.checked_by_id || null,
-      title: arFormData.title || null,
+      prepared_by_id: (arFormData as any).prepared_by_id || null,
+      checked_by_id: (arFormData as any).checked_by_id || null,
+      title: (arFormData as any).title || null,
     };
-
-    if (editingArId) {
-        setAcknowledgementReceipts(acknowledgementReceipts.map((a: any) => a.id === editingArId ? { ...a, ...baseData, client: clientName } : a));
-    } else {
-        const newAR = { ...baseData, id: `ar_${Math.random()}`, archived: false, client: clientName, currency: baseData.currency };
+    
+    try {
+      if (editingArId) {
+        setAcknowledgementReceipts(
+          acknowledgementReceipts.map((a: any) =>
+            a.id === editingArId
+              ? { ...a, ...baseData, client: clientName }
+              : a
+          )
+        );
+      } else {
+        const newAR = {
+          id: `ar-${Date.now()}`,
+          ...baseData,
+          archived: false,
+          client: clientName,
+          currency: baseData.currency,
+        };
         setAcknowledgementReceipts([newAR as any, ...acknowledgementReceipts]);
+      }
+      resetForms();
+    } catch (err: any) {
+      setValidationError("Failed to save report. Please try again.");
     }
-    resetForms();
   };
 
   const getSelectedClientName = (clientId: string | null | undefined) => {
@@ -757,8 +820,8 @@ export function Invoices() {
               isVisible={invoiceFormVisible}
               isEditing={!!editingInvoiceId}
               formData={invoiceFormData}
-              setFormData={setInvoiceFormData}
-              onSubmit={handleSaveInvoice}
+              setFormData={(data: any) => setInvoiceFormData(data as any)}
+              onSubmit={invoiceHandlers.handleSaveInvoice}
               onCancel={resetForms}
               validationError={validationError}
               onClearValidation={() => setValidationError(null)}
@@ -771,7 +834,7 @@ export function Invoices() {
               }}
               onClearClientSelection={(e) => {
                 e.stopPropagation();
-                setInvoiceFormData({ ...invoiceFormData, client_id: "" });
+                setInvoiceFormData({ ...invoiceFormData, client_id: "" } as any);
               }}
               inventory={inventory}
               employees={employees}
@@ -792,18 +855,12 @@ export function Invoices() {
                     direction: invoiceSort.direction === "asc" ? "desc" : "asc",
                   })
                 }
-                onUpdateStatus={(id, s) => handleUpdateStatus(id, s, "invoice")}
-                onView={(inv) => setViewingInvoice(inv)}
-                onEdit={(inv) => {
-                  setEditingInvoiceId(inv.id);
-                  setInvoiceFormData(inv as any);
-                  setInvoiceFormVisible(true);
-                }}
-                onDuplicate={(inv) => {
-                  setEditingInvoiceId(null);
-                  setInvoiceFormData({ ...inv, invoice_number: '' } as any);
-                  setInvoiceFormVisible(true);
-                }}
+                onUpdateStatus={(id, s) =>
+                  sharedHandlers.handleUpdateStatus(id, s, "invoice")
+                }
+                onView={invoiceHandlers.handleViewInvoice}
+                onEdit={invoiceHandlers.handleEditInvoice}
+                onDuplicate={invoiceHandlers.handleDuplicateInvoice}
                 onAction={(id, t, ref) => handleSingleActionClick(id, t, ref)}
                 displayCurrency={displayCurrency}
                 exchangeRates={exchangeRates}
@@ -841,8 +898,8 @@ export function Invoices() {
               isVisible={drFormVisible}
               isEditing={!!editingDrId}
               formData={drFormData}
-              setFormData={setDrFormData}
-              onSubmit={handleSaveDR}
+              setFormData={(data: any) => setDrFormData(data as any)}
+              onSubmit={drHandlers.handleSaveDR}
               onCancel={resetForms}
               validationError={validationError}
               onClearValidation={() => setValidationError(null)}
@@ -853,7 +910,7 @@ export function Invoices() {
               }}
               onClearClientSelection={(e) => {
                 e.stopPropagation();
-                setDrFormData({ ...drFormData, client_id: "" });
+                setDrFormData({ ...drFormData, client_id: "" } as any);
               }}
               inventory={inventory}
               employees={employees}
@@ -874,18 +931,12 @@ export function Invoices() {
                     direction: drSort.direction === "asc" ? "desc" : "asc",
                   })
                 }
-                onUpdateStatus={(id, s) => handleUpdateStatus(id, s, "dr")}
-                onView={(dr) => setViewingDR(dr)}
-                onEdit={(dr) => {
-                  setEditingDrId(dr.id);
-                  setDrFormData(dr as any);
-                  setDrFormVisible(true);
-                }}
-                onDuplicate={(dr) => {
-                  setEditingDrId(null);
-                  setDrFormData({ ...dr, dr_number: '' } as any);
-                  setDrFormVisible(true);
-                }}
+                onUpdateStatus={(id, s) =>
+                  sharedHandlers.handleUpdateStatus(id, s, "dr")
+                }
+                onView={drHandlers.handleViewDR}
+                onEdit={drHandlers.handleEditDR}
+                onDuplicate={drHandlers.handleDuplicateDR}
                 onAction={(id, t, ref) => handleSingleActionClick(id, t, ref)}
                 displayCurrency={displayCurrency}
                 exchangeRates={exchangeRates}
@@ -929,7 +980,7 @@ export function Invoices() {
               isVisible={arFormVisible}
               isEditing={!!editingArId}
               formData={arFormData}
-              setFormData={setArFormData}
+              setFormData={(data: any) => setArFormData(data as any)}
               onSubmit={handleSaveAR}
               onCancel={resetForms}
               validationError={validationError}
@@ -940,7 +991,7 @@ export function Invoices() {
               }}
               onClearClientSelection={(e) => {
                 e.stopPropagation();
-                setArFormData({ ...arFormData, client_id: "" });
+                setArFormData({ ...arFormData, client_id: "" } as any);
               }}
               invoices={invoices}
               employees={employees}
@@ -959,7 +1010,9 @@ export function Invoices() {
                     direction: arSort.direction === "asc" ? "desc" : "asc",
                   })
                 }
-                onUpdateStatus={(id, s) => handleUpdateStatus(id, s, "ar")}
+                onUpdateStatus={(id, s) =>
+                  sharedHandlers.handleUpdateStatus(id, s, "ar")
+                }
                 onView={(a) => setViewingReceipt({ data: a, type: "ar" })}
                 onEdit={(a) => {
                   let parsedLinkedInvoices: string[] = [];
@@ -1039,7 +1092,9 @@ export function Invoices() {
                     direction: clientSort.direction === "asc" ? "desc" : "asc",
                   })
                 }
-                onUpdateStatus={(id, s) => handleUpdateStatus(id, s, "client")}
+                onUpdateStatus={(id, s) =>
+                  sharedHandlers.handleUpdateStatus(id, s, "client")
+                }
                 onEdit={(c) => {
                   setEditingClientId(c.id);
                   setClientFormData({ ...c } as any);
@@ -1074,10 +1129,10 @@ export function Invoices() {
         selectedClientId={null}
         onSelect={(c) => {
           if (selectorTarget === "invoice")
-            setInvoiceFormData({ ...invoiceFormData, client_id: c.id });
+            setInvoiceFormData({ ...invoiceFormData, client_id: c.id } as any);
           else if (selectorTarget === "dr")
-            setDrFormData({ ...drFormData, client_id: c.id });
-          else setArFormData({ ...arFormData, client_id: c.id });
+            setDrFormData({ ...drFormData, client_id: c.id } as any);
+          else setArFormData({ ...arFormData, client_id: c.id } as any);
           setIsClientSelectorOpen(false);
         }}
         onRegisterNew={() => {

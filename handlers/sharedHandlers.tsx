@@ -1,4 +1,3 @@
-import { supabase } from "@/lib/supabase";
 import {
   Invoice,
   DeliveryReceipt,
@@ -20,44 +19,21 @@ export function createSharedHandlers(props: any) {
     deductStock,
   } = props;
 
-  // NEW: Function to recalculate client statistics based on paid invoices
+  // Recalculate client statistics based on local paid invoices
   const updateClientStatistics = async (clientId: string) => {
-    // Fetch all paid invoices for this client
-    const { data: paidInvoices, error } = await supabase
-      .from("invoices")
-      .select("amount, date")
-      .eq("client_id", clientId)
-      .eq("status", "paid")
-      .eq("archived", false);
-
-    if (error) {
-      console.error("Error fetching paid invoices:", error);
-      return;
-    }
+    // Filter all paid invoices for this client from local state
+    const paidInvoices = invoices.filter(
+      (inv: Invoice) => inv.client_id === clientId && inv.status === "paid" && !inv.archived
+    );
 
     // Calculate statistics
-    const purchase_count = paidInvoices?.length || 0;
-    const total_spent = paidInvoices?.reduce((sum, inv) => sum + (inv.amount || 0), 0) || 0;
+    const purchase_count = paidInvoices.length;
+    const total_spent = paidInvoices.reduce((sum: number, inv: Invoice) => sum + (inv.amount || 0), 0);
     
     // Get the most recent order date
-    const last_order_date = paidInvoices && paidInvoices.length > 0
-      ? paidInvoices.sort((a, b) => b.date.localeCompare(a.date))[0].date
+    const last_order_date = paidInvoices.length > 0
+      ? [...paidInvoices].sort((a, b) => b.date.localeCompare(a.date))[0].date
       : null;
-
-    // Update the client record in the database
-    const { error: updateError } = await supabase
-      .from("clients")
-      .update({
-        purchase_count,
-        total_spent,
-        last_order_date,
-      })
-      .eq("id", clientId);
-
-    if (updateError) {
-      console.error("Error updating client statistics:", updateError);
-      return;
-    }
 
     // Update local state
     setClients(
@@ -79,30 +55,8 @@ export function createSharedHandlers(props: any) {
     s: string,
     type: "invoice" | "dr" | "ar" | "client",
   ) => {
-    let table = "";
-
-    // Logic to determine table name
-    if (type === "invoice") table = "invoices";
-    else if (type === "dr") table = "delivery_receipts";
-    else if (type === "ar") table = "acknowledgement_receipts";
-    else if (type === "client") table = "clients";
-
-    if (!table) return;
-
-    // Update Database
-    const { error } = await supabase
-      .from(table)
-      .update({ status: s })
-      .eq("id", id);
-
-    if (error) {
-      console.error(`Error updating ${type} status:`, error);
-      return;
-    }
-
-    // Update Local State
+    // Update Local State directly
     if (type === "invoice") {
-      // Find the invoice to get the client_id
       const invoice = invoices.find((i: Invoice) => i.id === id);
       
       setInvoices(
@@ -113,7 +67,8 @@ export function createSharedHandlers(props: any) {
 
       // If invoice status changed and it has a client, update client statistics
       if (invoice && invoice.client_id) {
-        await updateClientStatistics(invoice.client_id);
+        // Run after state update cycle using a short timeout for simulation
+        setTimeout(() => updateClientStatistics(invoice.client_id!), 0);
       }
     } else if (type === "dr") {
       setDeliveryReceipts(
@@ -141,17 +96,16 @@ export function createSharedHandlers(props: any) {
     action: "delete" | "archive" | "unarchive",
     type: "invoice" | "dr" | "ar" | "client",
   ) => {
-    // ... existing logic ...
+    // Left empty as per original template logic
   };
 
   return {
     handleUpdateStatus,
     handleConfirmAction,
-    updateClientStatistics, // Export this so it can be called after creating/editing invoices
+    updateClientStatistics, 
   };
 }
 
-// ... rest of the file (filterList, sortData)
 export function filterList(
   list: any[],
   searchKey: string,

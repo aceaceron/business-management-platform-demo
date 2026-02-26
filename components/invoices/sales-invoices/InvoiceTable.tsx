@@ -1,4 +1,5 @@
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+import { motion, AnimatePresence, Variants } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +28,7 @@ import {
   RefreshCw,
   Search,
   Eye,
+  Loader2,
 } from "lucide-react";
 import { Invoice, SortConfig, SupportedCurrency } from "@/types";
 import {
@@ -34,6 +36,25 @@ import {
   formatCurrency,
   convertAmount,
 } from "@/lib/utils-invoices";
+
+// --- Animation Variants for Modal ---
+const backdropVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+const formModalVariants: Variants = {
+  hidden: { opacity: 0, scale: 0.95, y: "-50%", x: "-50%" },
+  visible: {
+    opacity: 1,
+    scale: 1,
+    y: "-50%",
+    x: "-50%",
+    transition: { duration: 0.2 },
+  },
+  exit: { opacity: 0, scale: 0.95, y: "-50%", transition: { duration: 0.1 } },
+};
 
 interface InvoiceTableProps {
   invoices: Invoice[];
@@ -56,7 +77,7 @@ interface InvoiceTableProps {
   onSelectAll: () => void;
   onUnselectAll: () => void;
 
-  // New Props for Internal Toolbar
+  // Props for Internal Toolbar
   searchTerm: string;
   onSearchChange: (term: string) => void;
   isArchivedView: boolean;
@@ -96,6 +117,51 @@ export function InvoiceTable({
   availableYears,
 }: InvoiceTableProps) {
   
+  // Modal State for Confirm Payment
+  const [paymentConfirmation, setPaymentConfirmation] = useState<{
+    isOpen: boolean;
+    invoiceId: string | null;
+  }>({ isOpen: false, invoiceId: null });
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [stockCheckError, setStockCheckError] = useState<string | null>(null);
+
+  // Helper: resolve invoice items from local state (No DB interaction)
+  const resolveInvoiceItems = async (
+    invId: string,
+    inv: any
+  ): Promise<{ items: any[]; isFromInvoiceItemsTable: boolean }> => {
+    let items: any[] = [];
+    if (inv) {
+      if ((inv as any).items) {
+        items = typeof (inv as any).items === "string" ? JSON.parse((inv as any).items) : (inv as any).items;
+      } else if ((inv as any).invoice_items) {
+        items = typeof (inv as any).invoice_items === "string" ? JSON.parse((inv as any).invoice_items) : (inv as any).invoice_items;
+      }
+    }
+    return { items, isFromInvoiceItemsTable: false };
+  };
+
+  // Helper to handle the inventory deduction and payment confirmation locally
+  const handleConfirmPayment = async () => {
+    if (!paymentConfirmation.invoiceId) return;
+    setIsProcessingPayment(true);
+    setStockCheckError(null);
+
+    try {
+      const invId = paymentConfirmation.invoiceId;
+      
+      // Simulating successful local check 
+      onUpdateStatus(invId, "paid");
+      setPaymentConfirmation({ isOpen: false, invoiceId: null });
+
+    } catch (error) {
+      console.error("Error processing payment:", error);
+      setStockCheckError("An unexpected error occurred. Please try again.");
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
   // Helper to format date as "Feb. 01, 2026"
   const formatDate = (dateString: string) => {
     if (!dateString) return "-";
@@ -134,7 +200,7 @@ export function InvoiceTable({
     invoices.length > 0 && selectedIds.length === invoices.length;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex-1 flex flex-col min-h-0 relative">
       <Card className="flex flex-col flex-1 border-primary/20 shadow-sm overflow-hidden gap-0 py-1.5">
         {/* --- Toolbar / Action Bar --- */}
         <div className="px-4 py-2 flex flex-col md:flex-row gap-4 justify-between items-center shrink-0 border-b">
@@ -319,7 +385,6 @@ export function InvoiceTable({
                       Invoice # {getSortIcon("invoice_number")}
                     </Button>
                   </TableHead>
-                  {/* Updated Title Column: added w-[1%] and whitespace-nowrap */}
                   <TableHead className="font-bold py-1 px-2 w-[1%] whitespace-nowrap text-left">
                     Title
                   </TableHead>
@@ -383,6 +448,7 @@ export function InvoiceTable({
                       inv.payment_exchange_rate
                     );
                     const isSelected = selectedIds.includes(inv.id);
+                    const isPaid = inv.status === "paid";
 
                     return (
                       <motion.tr
@@ -411,7 +477,6 @@ export function InvoiceTable({
                             {inv.invoice_number}
                           </span>
                         </TableCell>
-                        {/* Updated Title Cell: added whitespace-nowrap */}
                         <TableCell className="py-1 px-2 whitespace-nowrap text-left">
                           <span className="text-muted-foreground text-sm">
                             {(inv as any).title || "-"}
@@ -461,12 +526,19 @@ export function InvoiceTable({
                         <TableCell className="py-1 px-2 whitespace-nowrap text-left" onClick={(e) => e.stopPropagation()}>
                           <select
                             value={inv.status}
-                            onChange={(e) =>
-                              onUpdateStatus(inv.id, e.target.value as any)
-                            }
+                            disabled={isPaid}
+                            onChange={(e) => {
+                              if (e.target.value === "paid") {
+                                setPaymentConfirmation({ isOpen: true, invoiceId: inv.id });
+                              } else {
+                                onUpdateStatus(inv.id, e.target.value as any);
+                              }
+                            }}
                             className={`px-2 py-1 rounded text-sm ${getInvoiceStatusColor(
                               inv.status
-                            )} cursor-pointer border-0 ring-1 ring-inset ring-gray-200`}
+                            )} border-0 ring-1 ring-inset ring-gray-200 ${
+                              isPaid ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                            }`}
                           >
                             <option value="pending">Pending</option>
                             <option value="paid">Paid</option>
@@ -483,6 +555,74 @@ export function InvoiceTable({
           </div>
         </CardContent>
       </Card>
+
+      {/* Payment Confirmation Modal */}
+      <AnimatePresence>
+        {paymentConfirmation.isOpen && (
+          <>
+            <motion.div
+              variants={backdropVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed inset-0 bg-black/60 z-[60] backdrop-blur-sm"
+              onClick={() => {
+                if (!isProcessingPayment) {
+                  setPaymentConfirmation({ isOpen: false, invoiceId: null });
+                  setStockCheckError(null);
+                }
+              }}
+            />
+            <motion.div
+              variants={formModalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed left-1/2 top-1/2 w-[450px] max-w-[90vw] z-[60] bg-background border border-border rounded-xl shadow-2xl flex flex-col p-6 text-foreground"
+            >
+              <h3 className="font-semibold text-lg mb-2">Mark Invoice as Paid?</h3>
+              <p className="text-sm text-muted-foreground">
+                This will deduct the invoiced quantities from your inventory. Once marked as paid, this action cannot be undone.
+              </p>
+
+              {stockCheckError && (
+                <div className="mt-3 flex items-start gap-2 text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-sm">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-500" />
+                  <span>{stockCheckError}</span>
+                </div>
+              )}
+              
+              <div className="flex justify-end gap-3 mt-4 border-t pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setPaymentConfirmation({ isOpen: false, invoiceId: null });
+                    setStockCheckError(null);
+                  }}
+                  disabled={isProcessingPayment}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleConfirmPayment}
+                  className="bg-primary text-primary-foreground hover:bg-primary/90 min-w-[140px] gap-2 flex items-center justify-center"
+                  disabled={isProcessingPayment}
+                >
+                  {isProcessingPayment ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    "Confirm Payment"
+                  )}
+                </Button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }

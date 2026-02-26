@@ -8,6 +8,7 @@ import {
   modalVariants,
   handleDownloadInvoicePDF,
 } from "@/lib/utils-invoices";
+import { generateDummyData } from "@/lib/dummyData"; // Adjust path if needed
 
 const PRINT_STYLE_ID = "ar-print-styles";
 function ensurePrintStyles() {
@@ -44,6 +45,37 @@ function ensurePrintStyles() {
   document.head.appendChild(s);
 }
 
+// Convert all <img> src values inside an element to base64 data URLs so they
+// render correctly when the innerHTML is copied into a sandboxed iframe/PDF.
+async function convertImagesToBase64(elementId: string): Promise<() => void> {
+  const el = document.getElementById(elementId);
+  if (!el) return () => {};
+  const imgs = Array.from(el.querySelectorAll<HTMLImageElement>("img"));
+  const originals = imgs.map((img) => img.src);
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (!img.src || img.src.startsWith("data:")) return resolve();
+          const canvas = document.createElement("canvas");
+          const image = new Image();
+          image.crossOrigin = "anonymous";
+          image.onload = () => {
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            canvas.getContext("2d")?.drawImage(image, 0, 0);
+            try { img.src = canvas.toDataURL("image/png"); } catch {}
+            resolve();
+          };
+          image.onerror = () => resolve();
+          image.src = img.src;
+        }),
+    ),
+  );
+  // Return a restore function
+  return () => { imgs.forEach((img, i) => { img.src = originals[i]; }); };
+}
+
 function handlePrint(sourceId: string) {
   ensurePrintStyles();
   const src = document.getElementById(sourceId);
@@ -73,7 +105,7 @@ interface InvoiceDetail {
   invoice_number: string;
   amount: number;
   date: string;
-  client_name: string; 
+  client_name: string; // Added field for specific client name
 }
 
 export function ViewAcknowledgementReceiptModal({
@@ -85,6 +117,52 @@ export function ViewAcknowledgementReceiptModal({
   const [preparedByName, setPreparedByName] = useState<string>("");
   const [checkedByName, setCheckedByName] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
+  
+  // --- Dynamic Company Settings ---
+  const [companyInfo, setCompanyInfo] = useState({
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+    phone: "",
+    email: "",
+    logo_url: "",
+    show_company_name_pdf: true,
+    show_address_pdf: true,
+    show_proprietor_pdf: true,
+    show_tin_pdf: true,
+    show_phone_pdf: true,
+    show_email_pdf: true,
+    show_logo_pdf: true,
+  });
+
+  useEffect(() => {
+    function fetchCompanySettings() {
+      if (!data) return;
+      
+      const { companyInfo: cData } = generateDummyData();
+
+      if (cData) {
+        setCompanyInfo({
+          company_name: cData.company_name || "",
+          address: cData.address || "",
+          proprietor: cData.proprietor || "",
+          tin: cData.tin || "",
+          phone: cData.phone || "",
+          email: cData.email || "",
+          logo_url: cData.logo_url || "",
+          show_company_name_pdf: cData.show_company_name_pdf ?? true,
+          show_address_pdf: cData.show_address_pdf ?? true,
+          show_proprietor_pdf: cData.show_proprietor_pdf ?? true,
+          show_tin_pdf: cData.show_tin_pdf ?? true,
+          show_phone_pdf: cData.show_phone_pdf ?? true,
+          show_email_pdf: cData.show_email_pdf ?? true,
+          show_logo_pdf: cData.show_logo_pdf ?? true,
+        });
+      }
+    }
+    fetchCompanySettings();
+  }, [data]);
 
   useEffect(() => {
     if (!data) return;
@@ -92,8 +170,7 @@ export function ViewAcknowledgementReceiptModal({
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        // Simulate a brief network delay for the UI experience
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        const dummy = generateDummyData();
 
         if (data.linked_invoices) {
           let invoiceIds: string[] = [];
@@ -108,26 +185,24 @@ export function ViewAcknowledgementReceiptModal({
           }
 
           if (invoiceIds.length > 0) {
-            // --- DUMMY DATA REPLACEMENT ---
-            // Create mock invoice data instead of fetching from Supabase
-            const mockInvoices = invoiceIds.map((id, index) => ({
-              id,
-              invoice_number: `INV26-${String(index + 1).padStart(4, '0')}`,
-              amount: (data.amount / invoiceIds.length) || 0,
-              date: data.date || new Date().toISOString().split("T")[0],
-              client_id: data.client_id,
-            }));
+            // Fetch from dummy data instead of supabase
+            const invoices = dummy.invoices.filter(inv => invoiceIds.includes(inv.id.toString()));
 
-            const details: InvoiceDetail[] = mockInvoices.map((inv: any) => {
-              const specificClient = clients.find(c => c.id === inv.client_id);
-              return {
-                invoice_number: inv.invoice_number,
-                amount: inv.amount,
-                date: inv.date,
-                client_name: specificClient?.name || data.client || "Unknown Client",
-              };
-            });
-            setInvoiceDetails(details);
+            if (invoices && invoices.length > 0) {
+              const details: InvoiceDetail[] = invoices.map((inv: any) => {
+                // Find specific client for this invoice
+                const specificClient = clients.find(c => c.id === inv.client_id);
+                return {
+                  invoice_number: inv.invoice_number || `INV-${inv.id}`,
+                  amount: inv.amount,
+                  date: inv.date,
+                  client_name: specificClient?.name || "Unknown Client", // Use specific name
+                };
+              });
+              setInvoiceDetails(details);
+            } else {
+                setInvoiceDetails([]);
+            }
           } else {
             setInvoiceDetails([]);
           }
@@ -135,22 +210,16 @@ export function ViewAcknowledgementReceiptModal({
           setInvoiceDetails([]);
         }
 
-        // --- MOCK EMPLOYEES REPLACEMENT ---
-        const mockEmployees = [
-          { id: "e1", full_name: "Alice Santos" },
-          { id: "e2", full_name: "Bob Cruz" }
-        ];
-
         // Fetch Prepared By
         if ((data as any).prepared_by_id) {
-          const employee = mockEmployees.find(e => e.id === (data as any).prepared_by_id) || { full_name: "Alice Santos" };
-          setPreparedByName(employee.full_name);
+          const employee = dummy.employees.find((e) => e.id.toString() === (data as any).prepared_by_id.toString());
+          if (employee) setPreparedByName(employee.name);
         }
 
         // Fetch Checked By
         if ((data as any).checked_by_id) {
-           const employee = mockEmployees.find(e => e.id === (data as any).checked_by_id) || { full_name: "Bob Cruz" };
-           setCheckedByName(employee.full_name);
+          const employee = dummy.employees.find((e) => e.id.toString() === (data as any).checked_by_id.toString());
+          if (employee) setCheckedByName(employee.name);
         }
 
       } catch (error) {
@@ -161,7 +230,7 @@ export function ViewAcknowledgementReceiptModal({
     };
 
     fetchData();
-  }, [data, clients]); 
+  }, [data, clients]); // Added clients to dependency array
 
   if (!data) return null;
 
@@ -170,6 +239,9 @@ export function ViewAcknowledgementReceiptModal({
   const mainClientName = client?.name || data.client || "Unknown Client";
 
   const totalAmount = data.amount;
+  const vatPercentage = 12;
+  const vatableAmount = totalAmount / 1.12;
+  const vatAmount = totalAmount - vatableAmount;
 
   const fmt = (n: number) =>
     n.toLocaleString("en-US", {
@@ -226,14 +298,16 @@ export function ViewAcknowledgementReceiptModal({
               variant="outline"
               size="sm"
               className="gap-2"
-              onClick={() =>
+              onClick={async () => {
+                const restore = await convertImagesToBase64("ar-modal-content");
                 handleDownloadInvoicePDF(
                   data as any,
                   "ar-modal-content",
                   mainClientName,
                   downloadFilename,
-                )
-              }
+                );
+                setTimeout(restore, 5000);
+              }}
             >
               <Download className="w-4 h-4" /> Download PDF
             </Button>
@@ -253,11 +327,19 @@ export function ViewAcknowledgementReceiptModal({
             boxSizing: "border-box",
           }}
         >
-          <div
-            className="flex justify-between items-start"
-            style={{ marginBottom: "6mm" }}
-          >
-            <div style={{ width: "55%" }}>
+          {/* HEADER */}
+          <div style={{ marginBottom: "1.5rem" }}>
+            {companyInfo.show_logo_pdf && companyInfo.logo_url && (
+              <div style={{ marginTop: "-10mm", marginBottom: "4px" }}>
+                <img
+                  src={companyInfo.logo_url}
+                  alt="Company Logo"
+                  style={{ maxHeight: "70px", objectFit: "contain" }}
+                />
+              </div>
+            )}
+          <div className="flex justify-between items-start">
+            <div style={{ width: "65%" }}>
               <h1
                 className="font-bold"
                 style={{
@@ -266,28 +348,27 @@ export function ViewAcknowledgementReceiptModal({
                   marginBottom: "4px",
                 }}
               >
-                CrownFoods Food Products Manufacturing
+                {companyInfo.company_name}
               </h1>
-              <p
-                className="italic"
-                style={{
-                  fontSize: "11px",
-                  lineHeight: "1.5",
-                  color: "#333",
-                }}
-              >
-                Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal, 1920
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.address}
               </p>
-              <p
-                className="italic"
-                style={{
-                  fontSize: "11px",
-                  lineHeight: "1.5",
-                  color: "#333",
-                }}
-              >
-                VAT Reg TIN 121-212-536-00000
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.proprietor}
               </p>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.tin}
+              </p>
+              {companyInfo.show_phone_pdf && companyInfo.phone && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.phone}
+                </p>
+              )}
+              {companyInfo.show_email_pdf && companyInfo.email && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.email}
+                </p>
+              )}
             </div>
 
             <div className="text-right" style={{ width: "45%" }}>
@@ -301,6 +382,7 @@ export function ViewAcknowledgementReceiptModal({
                 {data.receipt_type || "Sales Report"}
               </h2>
             </div>
+          </div>
           </div>
 
           <div className="flex justify-end" style={{ marginBottom: "10mm" }}>
@@ -330,7 +412,7 @@ export function ViewAcknowledgementReceiptModal({
                       textAlign: "left",
                     }}
                   >
-                    Control #:
+                    Sales Report #:
                   </td>
                   <td style={{ paddingBottom: "2px" }}>
                     {data.dr_number || "-"}
@@ -386,6 +468,7 @@ export function ViewAcknowledgementReceiptModal({
                   invoiceDetails.map((invoice, idx) => (
                     <tr key={idx} className="border-b border-gray-900">
                       <td className="border-r-2 border-gray-900 p-3 font-medium">
+                        {/* Use specific client name instead of main report client */}
                         {invoice.client_name}
                       </td>
                       <td className="border-r-2 border-gray-900 p-3">
@@ -429,7 +512,7 @@ export function ViewAcknowledgementReceiptModal({
               <div className="flex items-end gap-3">
                 <div className="pb-6 text-sm">Prepared by:</div>
                 <div className="text-center">
-                  <div className="font-bold text-lg border-b-2 border-gray-900 min-w-40 px-2">
+                  <div className="text-sm border-b-2 border-gray-900 min-w-40 px-2">
                     {preparedByName || " "}
                   </div>
                   <div className="mt-1 space-y-0.5">
@@ -442,7 +525,7 @@ export function ViewAcknowledgementReceiptModal({
                <div className="flex items-end gap-3">
                 <div className="pb-6 text-sm">Checked by:</div>
                 <div className="text-center">
-                  <div className="font-bold text-lg border-b-2 border-gray-900 min-w-40 px-2">
+                  <div className="text-sm border-b-2 border-gray-900 min-w-40 px-2">
                     {checkedByName || " "}
                   </div>
                   <div className="mt-1 space-y-0.5">

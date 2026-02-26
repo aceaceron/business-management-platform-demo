@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
+// Import dummy data to power the state globally
+import { generateDummyData } from "@/lib/dummyData";
 import {
   Invoice,
   Client,
@@ -43,48 +45,53 @@ export function useInvoiceData() {
   const fetchData = async () => {
     setLoading(true);
 
-    // Simulate network delay
+    // Simulate network delay but pull strictly from local dummyData
     setTimeout(() => {
-      // --- DUMMY DATA ---
-      const dummyClients: Client[] = [
+      const dummyStore = generateDummyData();
+      
+      // We map the raw dummy structure to the shape required by the Invoice views
+      const dummyClients = dummyStore.invoices
+        .map(inv => ({ id: inv.client_id, name: `Client ${inv.client_id}`, status: 'active', archived: false } as any))
+        .filter((c, i, a) => a.findIndex(x => x.id === c.id) === i); // quick deduplication
+
+      // Or you can define them explicitly if your dummyData starts expanding!
+      const explicitClients: Client[] = [
         { id: "c1", name: "Starbucks Ind.", category: "Retailer", status: "active", tin: "123-456-789", email: "contact@sb.com", phone: "+63 912 345 6789", address: "Metro Manila", archived: false, start_date: "2024-01-01", purchase_count: 5, total_spent: 120000, last_order_date: "2026-02-15" },
         { id: "c2", name: "Coffee Bean & Tea", category: "Retailer", status: "active", tin: "987-654-321", email: "contact@cbt.com", phone: "+63 998 765 4321", address: "Makati City", archived: false, start_date: "2024-03-15", purchase_count: 2, total_spent: 45000, last_order_date: "2026-01-20" },
       ];
 
-      const dummyInventory: InventoryItem[] = [
-        { id: "1", name: "Premium Coffee Beans", sku: "BNS-01", price: 800, quantity: 150, min_stock: 20, archived: false, unit: "kg", category: "Raw Materials" },
-        { id: "2", name: "Paper Cups (12oz)", sku: "CUP-12", price: 5, quantity: 5000, min_stock: 1000, archived: false, unit: "pcs", category: "Packaging" },
-      ];
+      const mappedInvoices = dummyStore.invoices.map((inv: any) => ({
+        ...inv,
+        invoice_number: `INV26-${String(inv.id).padStart(4, '0')}`,
+        title: "Standard Order",
+        client: explicitClients.find(c => c.id === inv.client_id)?.name || "Unknown",
+        due_date: inv.date, // simple fallback
+        currency: "PHP",
+        archived: false,
+        items: []
+      }));
 
-      const dummyEmployees: Employee[] = [
-        { id: "e1", full_name: "Alice Santos", department: "Sales", position: "Sales Manager" },
-        { id: "e2", full_name: "Bob Cruz", department: "Operations", position: "Operations Head" },
-      ];
-
-      const dummyInvoices: any[] = [
-        { id: "inv1", invoice_number: "INV26-0001", title: "Monthly Bulk Supply", client_id: "c1", client: "Starbucks Ind.", amount: 45000, date: "2026-02-10", due_date: "2026-03-10", status: "paid", currency: "PHP", archived: false, items: [] },
-        { id: "inv2", invoice_number: "INV26-0002", title: "Emergency Restock", client_id: "c2", client: "Coffee Bean & Tea", amount: 15000, date: "2026-02-15", due_date: "2026-03-15", status: "pending", currency: "PHP", archived: false, items: [] },
-      ];
-
+      // Set states from explicitly requested dummy structure or generateDummyData payload
+      setClients(explicitClients);
+      setInventory(dummyStore.inventory as unknown as InventoryItem[]); // Cast to match types
+      setEmployees(dummyStore.employees as unknown as Employee[]); // Cast to match types
+      setInvoices(mappedInvoices);
+      
+      // We seed DRs and ARs as empty initially or mock them if necessary
       const dummyDRs: any[] = [
         { id: "dr1", dr_number: "DR26-0001", client_id: "c1", client: "Starbucks Ind.", amount: 45000, date: "2026-02-11", status: "delivered", currency: "PHP", archived: false, items: [] },
       ];
 
       const dummyARs: any[] = [
-        { id: "ar1", ar_number: "AR26-0001", dr_number: "AR26-0001", client_id: "c1", client: "Starbucks Ind.", amount: 45000, date: "2026-02-12", status: "paid", currency: "PHP", archived: false, linked_invoices: ["inv1"] },
+        { id: "ar1", ar_number: "AR26-0001", dr_number: "AR26-0001", client_id: "c1", client: "Starbucks Ind.", amount: 45000, date: "2026-02-12", status: "paid", currency: "PHP", archived: false, linked_invoices: [mappedInvoices[0]?.id] },
       ];
 
-      // Set states
-      setClients(dummyClients);
-      setInventory(dummyInventory);
-      setEmployees(dummyEmployees);
-      setInvoices(dummyInvoices);
       setDeliveryReceipts(dummyDRs);
       
       const formattedAcknowledgements = dummyARs.map((x: any) => {
         const linkedClients = x.linked_invoices
           .map((invoiceId: string) => {
-            const found = dummyInvoices.find((inv: any) => inv.id === invoiceId);
+            const found = mappedInvoices.find((inv: any) => inv.id === invoiceId);
             return found?.client || null;
           })
           .filter(Boolean);

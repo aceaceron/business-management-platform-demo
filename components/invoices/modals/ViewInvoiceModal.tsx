@@ -1,3 +1,6 @@
+import { useState, useEffect } from "react";
+// IMPORT DUMMY DATA
+import { generateDummyData } from "@/lib/dummyData";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { X, Download, FileText, Printer } from "lucide-react";
@@ -46,6 +49,37 @@ function ensurePrintStyles() {
   document.head.appendChild(s);
 }
 
+// Convert all <img> src values inside an element to base64 data URLs so they
+// render correctly when the innerHTML is copied into a sandboxed iframe/PDF.
+async function convertImagesToBase64(elementId: string): Promise<() => void> {
+  const el = document.getElementById(elementId);
+  if (!el) return () => {};
+  const imgs = Array.from(el.querySelectorAll<HTMLImageElement>("img"));
+  const originals = imgs.map((img) => img.src);
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (!img.src || img.src.startsWith("data:")) return resolve();
+          const canvas = document.createElement("canvas");
+          const image = new Image();
+          image.crossOrigin = "anonymous";
+          image.onload = () => {
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            canvas.getContext("2d")?.drawImage(image, 0, 0);
+            try { img.src = canvas.toDataURL("image/png"); } catch {}
+            resolve();
+          };
+          image.onerror = () => resolve();
+          image.src = img.src;
+        }),
+    ),
+  );
+  // Return a restore function
+  return () => { imgs.forEach((img, i) => { img.src = originals[i]; }); };
+}
+
 function handlePrint(sourceId: string) {
   ensurePrintStyles();
   const src = document.getElementById(sourceId);
@@ -84,6 +118,52 @@ export function ViewInvoiceModal({
   clients,
   employees,
 }: ViewInvoiceModalProps) {
+  // --- Dynamic Company Settings ---
+  const [companyInfo, setCompanyInfo] = useState({
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+    phone: "",
+    email: "",
+    logo_url: "",
+    show_company_name_pdf: true,
+    show_address_pdf: true,
+    show_proprietor_pdf: true,
+    show_tin_pdf: true,
+    show_phone_pdf: true,
+    show_email_pdf: true,
+    show_logo_pdf: true,
+  });
+
+  useEffect(() => {
+    async function fetchCompanySettings() {
+      if (!invoice) return;
+      const dummyData = generateDummyData();
+      const data = dummyData.companyInfo;
+
+      if (data) {
+        setCompanyInfo({
+          company_name: data.company_name || "",
+          address: data.address || "",
+          proprietor: data.proprietor || "",
+          tin: data.tin || "",
+          phone: data.phone || "",
+          email: data.email || "",
+          logo_url: data.logo_url || "",
+          show_company_name_pdf: data.show_company_name_pdf ?? true,
+          show_address_pdf: data.show_address_pdf ?? true,
+          show_proprietor_pdf: data.show_proprietor_pdf ?? true,
+          show_tin_pdf: data.show_tin_pdf ?? true,
+          show_phone_pdf: data.show_phone_pdf ?? true,
+          show_email_pdf: data.show_email_pdf ?? true,
+          show_logo_pdf: data.show_logo_pdf ?? true,
+        });
+      }
+    }
+    fetchCompanySettings();
+  }, [invoice]);
+
   // helpers
   const formatDateLong = (d: string) =>
     d
@@ -182,7 +262,7 @@ export function ViewInvoiceModal({
             animate="visible"
             exit="exit"
             className="fixed inset-0 z-50 flex flex-col items-center justify-start overflow-y-auto py-4 md:py-8"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()} 
           >
             {/* Toolbar */}
             <div className="w-[210mm] max-w-full bg-background border border-border rounded-lg shadow-lg mb-4 p-3 flex items-center justify-between shrink-0">
@@ -203,14 +283,16 @@ export function ViewInvoiceModal({
                   variant="outline"
                   size="sm"
                   className="gap-2"
-                  onClick={() =>
+                  onClick={async () => {
+                    const restore = await convertImagesToBase64("invoice-modal-content");
                     handleDownloadInvoicePDF(
                       invoice,
                       "invoice-modal-content",
                       invoice.client,
                       `${invoice.invoice_number}-${invoice.client}-SalesInvoice`,
-                    )
-                  }
+                    );
+                    setTimeout(restore, 5000);
+                  }}
                 >
                   <Download className="w-4 h-4" /> Download PDF
                 </Button>
@@ -233,66 +315,61 @@ export function ViewInvoiceModal({
               }}
             >
               {/* HEADER */}
-              <div
-                className="flex justify-between items-start"
-                style={{ marginBottom: "6mm" }}
+          <div style={{ marginBottom: "1.5rem" }}>
+            {companyInfo.show_logo_pdf && companyInfo.logo_url && (
+              <div style={{ marginTop: "-10mm", marginBottom: "4px" }}>
+                <img
+                  src={companyInfo.logo_url}
+                  alt="Company Logo"
+                  style={{ maxHeight: "70px", objectFit: "contain" }}
+                />
+              </div>
+            )}
+          <div className="flex justify-between items-start">
+            <div style={{ width: "65%" }}>
+              <h1
+                className="font-bold"
+                style={{
+                  fontSize: "19px",
+                  lineHeight: "1.2",
+                  marginBottom: "4px",
+                }}
               >
-                {/* Left – company */}
-                <div style={{ width: "55%" }}>
-                  <h1
-                    className="font-bold"
-                    style={{
-                      fontSize: "19px",
-                      lineHeight: "1.2",
-                      marginBottom: "4px",
-                    }}
-                  >
-                    CrownFoods Food Products Manufacturing
-                  </h1>
-                  <p
-                    className="italic"
-                    style={{
-                      fontSize: "11px",
-                      lineHeight: "1.5",
-                      color: "#333",
-                    }}
-                  >
-                    Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal,
-                    1920
-                  </p>
-                  <p
-                    className="italic"
-                    style={{
-                      fontSize: "11px",
-                      lineHeight: "1.5",
-                      color: "#333",
-                    }}
-                  >
-                    REX R. Landa - Prop
-                  </p>
-                  <p
-                    className="italic"
-                    style={{
-                      fontSize: "11px",
-                      lineHeight: "1.5",
-                      color: "#333",
-                    }}
-                  >
-                    VAT Reg TIN 121-212-536-00000
-                  </p>
-                </div>
+                {companyInfo.company_name}
+              </h1>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.address}
+              </p>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.proprietor}
+              </p>
+              <p className="italic text-[11px] text-gray-800 leading-snug">
+                {companyInfo.tin}
+              </p>
+              {companyInfo.show_phone_pdf && companyInfo.phone && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.phone}
+                </p>
+              )}
+              {companyInfo.show_email_pdf && companyInfo.email && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.email}
+                </p>
+              )}
+            </div>
 
-                {/* Right */}
-                <div className="text-right" style={{ width: "45%" }}>
-                  <h2
-                    style={{
-                      fontSize: "34px",
-                      fontWeight: 400,
-                      lineHeight: "1.1",
-                    }}
-                  >
-                    Sales Invoice
-                  </h2>
+                  {/* Right - Receipt Type Aligned to Company Name */}
+                  <div className="text-right" style={{ width: "45%" }}>
+                    <h2
+                      style={{
+                        fontSize: "34px",
+                        fontWeight: 400,
+                        lineHeight: "1.1",
+                      }}
+                    >
+                      Sales Invoice
+                    </h2>
+                  </div>
                 </div>
               </div>
 
@@ -350,8 +427,7 @@ export function ViewInvoiceModal({
                   {invoice.client}
                 </p>
                 <p>
-                  <span className="font-bold">TIN:</span>{" "}
-                  {client?.tin || "N/A"}
+                  <span className="font-bold">TIN:</span> {client?.tin || "N/A"}
                 </p>
                 <p>
                   <span className="font-bold">Address:</span>{" "}
@@ -748,9 +824,9 @@ export function ViewInvoiceModal({
               <p
                 className="font-bold text-center"
                 style={{
-                  fontSize: "14px",
+                  fontSize: "12px",
                   marginTop: "auto",
-                  paddingTop: "4mm",
+                  paddingTop: "2mm",
                 }}
               >
                 THANK YOU FOR YOUR BUSINESS!

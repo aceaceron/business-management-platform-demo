@@ -49,7 +49,7 @@ export function AcknowledgementReceiptForm({
   onSubmit,
   onCancel,
   validationError,
-  selectedClientName, // Kept in props to prevent breaking parent, but not rendered
+  selectedClientName,
   invoices,
   employees,
   existingReceipts,
@@ -60,17 +60,12 @@ export function AcknowledgementReceiptForm({
   const [hasAutoPopulated, setHasAutoPopulated] = useState(false);
   const [drIdWarning, setDrIdWarning] = useState<string | null>(null);
 
-  // Captures the original dr_number when the form opens in edit mode.
-  // This lets us exclude the record's own number from the duplicate check.
   const originalDrNumberRef = useRef<string | null>(null);
 
   const selectedInvoiceIds = formData.linked_invoices || [];
   const selectedInvoicesList = invoices.filter((inv) =>
     selectedInvoiceIds.includes(inv.id),
   );
-  
-  // Logic disabled: We no longer lock client ID based on selection
-  // const lockedClientId = selectedInvoicesList.length > 0 ? selectedInvoicesList[0].client_id : null;
 
   const generateNextARNumber = () => {
     const yearShort = new Date().getFullYear().toString().slice(-2);
@@ -86,10 +81,8 @@ export function AcknowledgementReceiptForm({
 
   const handleArNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
-    // Use functional update to avoid stale closure overwriting other fields
     setFormData((prev: any) => ({ ...prev, dr_number: val }));
 
-    // Check for duplicates — in edit mode, exclude the original DR number
     const normalized = val.trim().toLowerCase();
     const isDuplicate = existingReceipts.some((r) => {
       if (!r.dr_number) return false;
@@ -111,7 +104,6 @@ export function AcknowledgementReceiptForm({
     }
   }, [isVisible]);
 
-  // Capture original DR number once when form opens in edit mode
   useEffect(() => {
     if (isVisible && isEditing && originalDrNumberRef.current === null && formData.dr_number) {
       originalDrNumberRef.current = formData.dr_number;
@@ -123,13 +115,12 @@ export function AcknowledgementReceiptForm({
       setFormData((prev: any) => ({
         ...prev,
         dr_number: generateNextARNumber(),
-        receipt_type: "Sales Report", // Default
+        receipt_type: "Sales Report",
       }));
       setHasAutoPopulated(true);
     }
   }, [isVisible, isEditing, hasAutoPopulated, existingReceipts]);
 
-  // Auto-populate signatories logic
   useEffect(() => {
     if (!isVisible) return;
     const sales = employees.filter(
@@ -154,15 +145,12 @@ export function AcknowledgementReceiptForm({
     }
   }, [isVisible, employees, formData.prepared_by_id, formData.checked_by_id]);
 
-
   useEffect(() => {
     if (formData.linked_invoices && formData.linked_invoices.length > 0) {
       const selected = invoices.filter((inv) =>
         formData.linked_invoices.includes(inv.id),
       );
       if (selected.length > 0) {
-        // We still auto-set the client ID from the first selected invoice if not set
-        // but we don't enforce locking anymore.
         const autoClientId = selected[0].client_id;
         const totalAmount = selected.reduce((sum, inv) => sum + inv.amount, 0);
         const roundedTotal =
@@ -170,9 +158,8 @@ export function AcknowledgementReceiptForm({
 
         if (
           (formData.client_id === "" || formData.client_id !== autoClientId) &&
-          !formData.client_id // Only set if empty to allow override, or decide logic
+          !formData.client_id
         ) {
-             // If user selected multiple clients, the first one wins implicitly for data association
              if (!formData.client_id) {
                  setFormData((prev: any) => ({ ...prev, client_id: autoClientId }));
              }
@@ -304,7 +291,6 @@ export function AcknowledgementReceiptForm({
                     </div>
                   </div>
 
-                  {/* Title and Date Row */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                      <div className="flex flex-col gap-2 md:col-span-2">
                       <label className="text-sm font-medium">
@@ -322,14 +308,25 @@ export function AcknowledgementReceiptForm({
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">Date</label>
-                      <input
-                        type="date"
-                        value={formData.date}
-                        onChange={(e) =>
-                          setFormData({ ...formData, date: e.target.value })
-                        }
-                        className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={formData.date}
+                          onChange={(e) =>
+                            setFormData({ ...formData, date: e.target.value })
+                          }
+                          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 w-full pr-8"
+                        />
+                        {formData.date && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData({ ...formData, date: "" })}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -367,7 +364,6 @@ export function AcknowledgementReceiptForm({
                     />
                   </div>
 
-                  {/* Total Payment Amount - Account field removed */}
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-medium">
                       Total Payment Amount
@@ -388,7 +384,6 @@ export function AcknowledgementReceiptForm({
                   </div>
 
                   <div className="border-t pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                     {/* Prepared By */}
                     <div className="flex flex-col gap-2 relative">
                       <label className="text-sm font-medium">Prepared By</label>
                       <div
@@ -415,7 +410,6 @@ export function AcknowledgementReceiptForm({
                       </div>
                     </div>
 
-                    {/* Checked By */}
                     <div className="flex flex-col gap-2 relative">
                       <label className="text-sm font-medium">Checked By</label>
                       <div
@@ -471,7 +465,7 @@ export function AcknowledgementReceiptForm({
         onClose={() => setIsInvoiceSelectorOpen(false)}
         invoices={invoices}
         selectedInvoiceIds={selectedInvoiceIds}
-        lockedClientId={null} // Logic Disabled
+        lockedClientId={null} 
         onToggleInvoice={handleToggleInvoice}
       />
 

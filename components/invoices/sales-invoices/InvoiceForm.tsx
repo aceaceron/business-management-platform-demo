@@ -137,7 +137,7 @@ export function InvoiceForm({
               <CardContent className="overflow-y-auto px-6 py-0 space-y-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
                 
                 {/* --- INLINED GENERAL INFO (With Red Border Logic) --- */}
-                <div className="space-y-4 pt-6">
+                <div className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Invoice Number Field with Validation */}
                     <div className="flex flex-col gap-2 relative">
@@ -214,37 +214,60 @@ export function InvoiceForm({
                     </div>
                   </div>
 
+                  {/* Row 1: Dates & Business Type */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">
                         Date<span className="text-red-600"> *</span>
                       </label>
-                      <input
-                        type="date"
-                        value={formData.date}
-                        onChange={(e) =>
-                          setFormData({ ...formData, date: e.target.value })
-                        }
-                        className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={formData.date || ""}
+                          onChange={(e) =>
+                            setFormData({ ...formData, date: e.target.value })
+                          }
+                          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 w-full pr-8"
+                        />
+                        {formData.date && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData({ ...formData, date: "" })}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">Due Date</label>
-                      <input
-                        type="date"
-                        value={formData.due_date}
-                        onChange={(e) =>
-                          setFormData({ ...formData, due_date: e.target.value })
-                        }
-                        className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={formData.due_date || ""}
+                          onChange={(e) =>
+                            setFormData({ ...formData, due_date: e.target.value })
+                          }
+                          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 w-full pr-8"
+                        />
+                        {formData.due_date && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData({ ...formData, due_date: "" })}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">
                         Business Type
                       </label>
                       <select
-                        value={formData.business_type}
+                        value={formData.business_type || "Consignment"}
                         onChange={(e) =>
                           setFormData({
                             ...formData,
@@ -257,6 +280,49 @@ export function InvoiceForm({
                         <option value="Concessionaire">Concessionaire</option>
                         <option value="Outright">Outright</option>
                       </select>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Tax Configuration */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-2">
+                      <label className="text-sm font-medium">
+                        Tax Status
+                      </label>
+                      <select
+                        value={formData.tax_status || "none"}
+                        onChange={(e) => {
+                          const newStatus = e.target.value;
+                          setFormData({
+                            ...formData,
+                            tax_status: newStatus,
+                            // Clear out the tax percentage if status is 'none'
+                            tax_percentage: newStatus === "none" ? "" : formData.tax_percentage,
+                          });
+                        }}
+                        className="px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="none">None</option>
+                        <option value="inclusive">Inclusive</option>
+                        <option value="exclusive">Exclusive</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-sm font-medium">
+                        Tax %
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="e.g. 12"
+                        disabled={!formData.tax_status || formData.tax_status === "none"}
+                        value={formData.tax_percentage || ""}
+                        onChange={(e) =>
+                          setFormData({ ...formData, tax_percentage: e.target.value })
+                        }
+                        className="px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
                     </div>
                   </div>
                 </div>
@@ -279,6 +345,7 @@ export function InvoiceForm({
                   taxAmount={logic.taxAmount}
                   grandTotal={logic.grandTotal}
                   taxRate={Number(formData.tax_percentage) || 0}
+                  isEditing={isEditing}
                 />
 
                 {/* Signatories */}
