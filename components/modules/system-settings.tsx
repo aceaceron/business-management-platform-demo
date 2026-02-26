@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-// REMOVED: import { supabase } from "@/lib/supabase";
+import { generateDummyData } from "@/lib/dummyData";
 import {
   Card,
   CardContent,
@@ -30,7 +30,9 @@ import {
   Settings,
   Building2,
   Save,
-  Info
+  Info,
+  FileText,
+  Image as ImageIcon
 } from "lucide-react";
 import {
   Table,
@@ -78,6 +80,14 @@ interface CompanyInfo {
   tin: string;
   phone: string;
   email: string;
+  logo_url?: string;
+  show_company_name_pdf: boolean;
+  show_address_pdf: boolean;
+  show_proprietor_pdf: boolean;
+  show_tin_pdf: boolean;
+  show_phone_pdf: boolean;
+  show_email_pdf: boolean;
+  show_logo_pdf: boolean;
 }
 
 // Available modules
@@ -95,23 +105,16 @@ const AVAILABLE_MODULES = [
   { id: "settings", label: "System Settings" },
 ];
 
-// --- Dummy Data ---
-const DUMMY_PROFILES: UserProfile[] = [
-  { id: "user-1", username: "admin", full_name: "Demo Admin", email: "admin@demo.com", role: "admin", status: "active", allowed_modules: AVAILABLE_MODULES.map(m => m.id) },
-  { id: "user-2", username: "mmanager", full_name: "Michael Manager", email: "michael@demo.com", role: "operations", status: "active", allowed_modules: ["dashboard", "inventory", "expenses", "reports"] },
-  { id: "user-3", username: "ssteve", full_name: "Sales Steve", email: "steve@demo.com", role: "sales", status: "active", allowed_modules: ["dashboard", "invoices", "expenses", "reports"] },
-  { id: "user-4", username: "hinactive", full_name: "Harry Inactive", email: "harry@demo.com", role: "staff", status: "inactive", allowed_modules: ["dashboard"] },
-]
-
-const DUMMY_COMPANY: CompanyInfo = {
-  id: "company-1",
-  company_name: "CrownFoods Food Products Manufacturing",
-  address: "Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal, 1920",
-  proprietor: "REX R. Landa - Prop",
-  tin: "VAT Reg TIN 121-212-536-00000",
-  phone: "+639 123 4567 89",
-  email: "info@crownfoods.demo"
-}
+// PDF Settings Map
+const PDF_SETTINGS_MAP = [
+  { key: "show_logo_pdf", label: "Company Logo" },
+  { key: "show_company_name_pdf", label: "Company Name" },
+  { key: "show_proprietor_pdf", label: "Proprietor / Corporation" },
+  { key: "show_address_pdf", label: "Business Address" },
+  { key: "show_tin_pdf", label: "TIN / VAT Information" },
+  { key: "show_phone_pdf", label: "Phone Number" },
+  { key: "show_email_pdf", label: "Email Address" },
+] as const;
 
 // --- Animations ---
 const containerVariants: Variants = {
@@ -153,6 +156,7 @@ const getSavedSortConfig = (key: string, defaultSort: any) => {
     const saved = localStorage.getItem(key);
     return saved ? JSON.parse(saved) : defaultSort;
   } catch (error) {
+    console.error("Error reading sort config from local storage:", error);
     return defaultSort;
   }
 };
@@ -161,24 +165,45 @@ export function SystemSettings() {
   const [loading, setLoading] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  // --- Active Tab ---
   const [activeTab, setActiveTab] = useState<SettingsTab>("users");
 
+  // --- Profile State ---
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [roleFilter, setRoleFilter] = useState("all");
 
-  const [companyInfo, setCompanyInfo] = useState<CompanyInfo>({
-    company_name: "", address: "", proprietor: "", tin: "", phone: "", email: "",
-  });
-  const [originalCompanyInfo, setOriginalCompanyInfo] = useState<CompanyInfo>({
-    company_name: "", address: "", proprietor: "", tin: "", phone: "", email: "",
-  });
+  // --- Company Settings State ---
+  const defaultCompanyInfo: CompanyInfo = {
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+    phone: "",
+    email: "",
+    logo_url: "",
+    show_company_name_pdf: true,
+    show_address_pdf: true,
+    show_proprietor_pdf: true,
+    show_tin_pdf: true,
+    show_phone_pdf: true,
+    show_email_pdf: true,
+    show_logo_pdf: true,
+  };
+
+  const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
+  const [originalCompanyInfo, setOriginalCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
   const [isEditingCompany, setIsEditingCompany] = useState(false);
   const [isSavingCompany, setIsSavingCompany] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isDeletingLogo, setIsDeletingLogo] = useState(false);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string>("");
 
+  // Selection & Alerts
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [alertConfig, setAlertConfig] = useState<{
     isOpen: boolean;
@@ -186,11 +211,13 @@ export function SystemSettings() {
     type: "delete" | "deactivate" | "activate" | null;
   }>({ isOpen: false, ids: [], type: null });
 
+  // Sorting
   const [sortConfig, setSortConfig] = useState<{
     key: SortKey;
     direction: "asc" | "desc";
   }>(() => getSavedSortConfig("settings_users_sort", { key: "full_name", direction: "asc" }));
 
+  // --- Form State ---
   const [formData, setFormData] = useState<Partial<UserProfile> & { password?: string }>({
     username: "",
     full_name: "",
@@ -201,6 +228,14 @@ export function SystemSettings() {
     password: "",
   });
 
+  // --- Logic & Protections ---
+  const adminProfiles = useMemo(() => profiles.filter((p) => p.role === "admin"), [profiles]);
+  const isOnlyAdmin = adminProfiles.length === 1;
+  const onlyAdminId = isOnlyAdmin ? adminProfiles[0].id : null;
+  const hasOnlyAdminSelected = onlyAdminId ? selectedIds.includes(onlyAdminId) : false;
+  const isEditingOnlyAdmin = editingProfileId === onlyAdminId;
+
+  // --- Effects ---
   useEffect(() => {
     fetchProfiles();
     fetchCompanyInfo();
@@ -212,34 +247,124 @@ export function SystemSettings() {
 
   const fetchProfiles = async () => {
     setLoading(true);
-    setTimeout(() => {
-      setProfiles(profiles.length > 0 ? profiles : DUMMY_PROFILES);
-      setLoading(false);
-    }, 600)
+    // Simulate network delay
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    const dummy = generateDummyData();
+    // Map the dummy employees to the UserProfile structure
+    const mappedProfiles: UserProfile[] = dummy.employees.map((emp, index) => ({
+      id: emp.id.toString(),
+      username: emp.name.toLowerCase().replace(/\s/g, ""),
+      full_name: emp.name,
+      email: `${emp.name.toLowerCase().replace(/\s/g, "")}@mockcompany.com`,
+      // Ensure the first user is always an admin
+      role: index === 0 ? "admin" : (index === 1 ? "sales" : (index === 2 ? "operations" : "staff")),
+      status: emp.status as "active" | "inactive",
+      allowed_modules: index === 0 ? AVAILABLE_MODULES.map(m => m.id) : ["dashboard", "invoices"]
+    }));
+
+    setProfiles(mappedProfiles);
+    setLoading(false);
   };
 
   const fetchCompanyInfo = async () => {
-    setCompanyInfo(DUMMY_COMPANY);
-    setOriginalCompanyInfo(DUMMY_COMPANY);
+    // Simulate network delay
+    await new Promise(resolve => setTimeout(resolve, 300));
+    
+    const dummy = generateDummyData();
+    const data = dummy.companyInfo;
+    const mergedData = { ...defaultCompanyInfo, ...data };
+    
+    setCompanyInfo(mergedData);
+    setOriginalCompanyInfo(mergedData);
+    if (data.logo_url) {
+      setLogoPreviewUrl(`${data.logo_url}?t=${Date.now()}`);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert("File size exceeds 5MB limit.");
+      return;
+    }
+
+    const blobUrl = URL.createObjectURL(file);
+    setLogoPreviewUrl(blobUrl);
+
+    setIsUploadingLogo(true);
+    setUploadProgress(0);
+    
+    // Simulate upload progress
+    let sim = 0;
+    const progressInterval = setInterval(() => {
+      sim = Math.min(sim + Math.random() * 18, 90);
+      setUploadProgress(Math.round(sim));
+    }, 200);
+
+    try {
+      // Simulate network upload
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      clearInterval(progressInterval);
+      setUploadProgress(100);
+
+      setCompanyInfo((prev) => ({ ...prev, logo_url: blobUrl }));
+    } catch (error: any) {
+      clearInterval(progressInterval);
+      setLogoPreviewUrl(companyInfo.logo_url ? `${companyInfo.logo_url}?t=${Date.now()}` : "");
+      URL.revokeObjectURL(blobUrl);
+      console.error("Error uploading logo:", error);
+      alert(`Failed to upload logo: ${error.message || "Unknown error"}`);
+    } finally {
+      setIsUploadingLogo(false);
+      setTimeout(() => setUploadProgress(0), 1200);
+    }
+  };
+
+  const handleDeleteLogo = async () => {
+    if (!companyInfo.logo_url) return;
+    setIsDeletingLogo(true);
+    try {
+      // Simulate network delay
+      await new Promise(resolve => setTimeout(resolve, 500));
+      setLogoPreviewUrl("");
+      setCompanyInfo((prev) => ({ ...prev, logo_url: "" }));
+      setOriginalCompanyInfo((prev) => ({ ...prev, logo_url: "" }));
+    } catch (error: any) {
+      console.error("Error deleting logo:", error);
+      alert(`Failed to remove logo: ${error.message || "Unknown error"}`);
+    } finally {
+      setIsDeletingLogo(false);
+    }
   };
 
   const handleSaveCompanyInfo = async () => {
     setIsSavingCompany(true);
     setSaveSuccess(false);
-    
-    // Simulate API delay
-    setTimeout(() => {
+    try {
+      // Simulate saving to a database
+      await new Promise(resolve => setTimeout(resolve, 800));
+      
       setOriginalCompanyInfo(companyInfo);
       setSaveSuccess(true);
       setIsEditingCompany(false);
-      setIsSavingCompany(false);
       setTimeout(() => setSaveSuccess(false), 3000);
-    }, 800)
+    } catch (error) {
+      console.error("Failed to save company info:", error);
+    } finally {
+      setIsSavingCompany(false);
+    }
   };
 
   const handleCancelCompanyEdit = () => {
     setCompanyInfo(originalCompanyInfo);
     setIsEditingCompany(false);
+    if (!logoPreviewUrl.startsWith("blob:")) {
+      setLogoPreviewUrl(originalCompanyInfo.logo_url ? `${originalCompanyInfo.logo_url}?t=${Date.now()}` : "");
+    }
   };
 
   const requestSort = (key: SortKey) => {
@@ -258,12 +383,6 @@ export function SystemSettings() {
       <ArrowDown className="ml-2 h-4 w-4" />
     );
   };
-
-  const adminProfiles = useMemo(() => profiles.filter((p) => p.role === "admin"), [profiles]);
-  const isOnlyAdmin = adminProfiles.length === 1;
-  const onlyAdminId = isOnlyAdmin ? adminProfiles[0].id : null;
-  const hasOnlyAdminSelected = onlyAdminId ? selectedIds.includes(onlyAdminId) : false;
-  const isEditingOnlyAdmin = editingProfileId === onlyAdminId;
 
   const filteredProfiles = useMemo(() => {
     return profiles.filter((p) => {
@@ -286,7 +405,9 @@ export function SystemSettings() {
         aValue = a.allowed_modules?.length || 0;
         bValue = b.allowed_modules?.length || 0;
       } else {
+        // @ts-ignore
         aValue = a[sortConfig.key] || "";
+        // @ts-ignore
         bValue = b[sortConfig.key] || "";
       }
 
@@ -321,6 +442,9 @@ export function SystemSettings() {
     const { ids, type } = alertConfig;
     if (ids.length === 0 || !type) return;
 
+    // Simulate network latency
+    await new Promise(resolve => setTimeout(resolve, 300));
+
     if (type === "delete") {
       setProfiles((prev) => prev.filter((p) => !ids.includes(p.id)));
     } else {
@@ -350,7 +474,13 @@ export function SystemSettings() {
 
   const handleEdit = (profile: UserProfile) => {
     setEditingProfileId(profile.id);
-    setFormData({ ...profile, password: "" });
+    
+    let modules = profile.allowed_modules || [];
+    if (isOnlyAdmin && profile.id === onlyAdminId) {
+      modules = AVAILABLE_MODULES.map(m => m.id);
+    }
+    
+    setFormData({ ...profile, allowed_modules: modules, password: "" });
     setShowProfileModal(true);
   };
 
@@ -380,28 +510,35 @@ export function SystemSettings() {
 
     setLoading(true);
 
-    setTimeout(() => {
-      if (editingProfileId) {
-        setProfiles((prev) =>
-          prev.map((p) =>
-            p.id === editingProfileId ? ({ ...p, ...formData } as UserProfile) : p
-          )
-        );
-      } else {
-        const newProfile = {
-          id: `user-${Math.random().toString(36).substr(2, 9)}`,
-          username: formData.username!,
-          full_name: formData.full_name!,
-          email: formData.email!,
-          role: formData.role as UserRole,
-          status: formData.status || "active",
-          allowed_modules: formData.allowed_modules!,
-        };
-        setProfiles((prev) => [newProfile, ...prev]);
-      }
+    const finalModules = isEditingOnlyAdmin 
+      ? AVAILABLE_MODULES.map(m => m.id) 
+      : formData.allowed_modules;
+
+    // Simulate network save
+    await new Promise(resolve => setTimeout(resolve, 600));
+
+    if (editingProfileId) {
+      setProfiles((prev) =>
+        prev.map((p) =>
+          p.id === editingProfileId ? ({ ...p, ...formData, allowed_modules: finalModules } as UserProfile) : p
+        )
+      );
       resetForm();
-      setLoading(false);
-    }, 600)
+    } else {
+      const newProfile: UserProfile = {
+        id: `user-${Date.now()}`,
+        username: formData.username,
+        full_name: formData.full_name,
+        email: formData.email,
+        role: formData.role as UserRole,
+        status: formData.status || "active",
+        allowed_modules: finalModules || [],
+      };
+      setProfiles((prev) => [newProfile, ...prev]);
+      resetForm();
+    }
+    
+    setLoading(false);
   };
 
   const toggleModuleAccess = (moduleId: string) => {
@@ -445,6 +582,17 @@ export function SystemSettings() {
     setFormData({ ...formData, role: role, allowed_modules: modules });
   };
 
+  const getHeaderTitle = () => {
+    switch (activeTab) {
+      case "users":
+        return "User Preferences";
+      case "general":
+        return "General Settings";
+      default:
+        return "System Settings";
+    }
+  };
+
   const TABS: {
     id: SettingsTab;
     label: string;
@@ -461,24 +609,73 @@ export function SystemSettings() {
       animate="visible"
       variants={containerVariants}
     >
+      {/* 1. Header */}
       <div className="mb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0">
         <div>
-          <h1 className="text-3xl font-bold">System Settings</h1>
+          <h1 className="text-3xl font-bold">{getHeaderTitle()}</h1>
         </div>
-        {activeTab === "users" && (
-          <Button
-            onClick={() => {
-              resetForm();
-              setShowProfileModal(true);
-            }}
-            className="gap-2"
-          >
-            <Plus className="w-4 h-4" /> Add User
-          </Button>
-        )}
+        <div className="flex items-center gap-3">
+          {activeTab === "users" && (
+            <Button
+              onClick={() => {
+                resetForm();
+                setShowProfileModal(true);
+              }}
+              className="gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add User
+            </Button>
+          )}
+
+          {activeTab === "general" && (
+            <>
+              <AnimatePresence>
+                {saveSuccess && (
+                  <motion.span
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="text-sm text-green-600 flex items-center gap-1 font-medium"
+                  >
+                    <Check className="w-4 h-4" /> Saved!
+                  </motion.span>
+                )}
+              </AnimatePresence>
+
+              {!isEditingCompany ? (
+                <Button 
+                  className="gap-2 transition-all" 
+                  onClick={() => setIsEditingCompany(true)}
+                >
+                  <Edit2 className="w-4 h-4" />
+                  Edit Setup
+                </Button>
+              ) : (
+                <>
+                  <Button 
+                    variant="ghost" 
+                    onClick={handleCancelCompanyEdit}
+                    disabled={isSavingCompany}
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    className="gap-2 transition-all" 
+                    onClick={handleSaveCompanyInfo}
+                    disabled={isSavingCompany}
+                  >
+                    {isSavingCompany ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save Changes
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="mb-4 flex gap-4 overflow-x-auto shrink-0 border-b border-border">
+      {/* 2. Tabs */}
+      <div className="mb-4 flex gap-4 overflow-x-auto shrink-0 border-border">
         {TABS.map((tab) => (
           <button
             key={tab.id}
@@ -495,8 +692,10 @@ export function SystemSettings() {
         ))}
       </div>
 
+      {/* 3. Tab Content */}
       <AnimatePresence mode="wait">
 
+        {/* === USER PREFERENCES TAB === */}
         {activeTab === "users" && (
           <motion.div
             key="users"
@@ -506,6 +705,7 @@ export function SystemSettings() {
             exit="exit"
             className="flex flex-col flex-1 min-h-0"
           >
+            {/* Stats */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 shrink-0">
               <motion.div variants={itemVariants}>
                 <Card>
@@ -548,8 +748,10 @@ export function SystemSettings() {
               </motion.div>
             </div>
 
+            {/* Table Card */}
             <motion.div variants={itemVariants} className="flex-1 flex flex-col min-h-0">
               <Card className="flex flex-col flex-1 border-primary/20 shadow-sm overflow-hidden gap-0 py-1.5">
+                {/* Action Bar */}
                 <div className="px-4 py-2 flex flex-col md:flex-row gap-4 justify-between items-center shrink-0 border-b">
                   <div className="relative w-full md:w-72">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -617,6 +819,7 @@ export function SystemSettings() {
                             <Check className="w-4 h-4" /> Activate
                           </Button>
                           
+                          {/* Deactivate Button with Tooltip Protection */}
                           <div className="relative group flex items-center">
                             <Button
                               variant="secondary"
@@ -636,6 +839,7 @@ export function SystemSettings() {
                             )}
                           </div>
 
+                          {/* Delete Button with Tooltip Protection */}
                           <div className="relative group flex items-center">
                             <Button
                               variant="destructive"
@@ -854,6 +1058,7 @@ export function SystemSettings() {
           </motion.div>
         )}
 
+        {/* === GENERAL SETTINGS TAB === */}
         {activeTab === "general" && (
           <motion.div
             key="general"
@@ -863,65 +1068,90 @@ export function SystemSettings() {
             exit="exit"
             className="flex flex-col flex-1 min-h-0"
           >
-            <motion.div variants={itemVariants} className="flex-1 flex flex-col min-h-0">
-              <Card className="flex flex-col flex-1 border-primary/20 shadow-sm overflow-hidden">
-                <CardHeader className="border-b px-6 shrink-0 flex flex-row items-center justify-between space-y-0">
+            <motion.div variants={itemVariants} className="flex-1 flex flex-col min-h-0 overflow-y-auto space-y-6 pr-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-muted-foreground/50">
+              
+              {/* Card 1: Main Company Information */}
+              <Card className="flex flex-col border-primary/20 shadow-sm shrink-0">
+                <CardHeader className="border-b px-6 flex flex-row items-center justify-between space-y-0 sticky top-0 bg-card z-10 rounded-t-xl">
                   <CardTitle className="text-lg flex items-center gap-2">
                     <Building2 className="w-5 h-5 text-primary" />
                     Company Information
                   </CardTitle>
-                  
-                  <div className="flex items-center gap-3">
-                    <AnimatePresence>
-                      {saveSuccess && (
-                        <motion.span
-                          initial={{ opacity: 0, x: 10 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0 }}
-                          className="text-sm text-green-600 flex items-center gap-1 font-medium"
-                        >
-                          <Check className="w-4 h-4" /> Saved!
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-
-                    {!isEditingCompany ? (
-                      <Button 
-                        size="sm" 
-                        variant="outline"
-                        className="gap-2 transition-all" 
-                        onClick={() => setIsEditingCompany(true)}
-                      >
-                        <Edit2 className="w-4 h-4" />
-                        Edit Company
-                      </Button>
-                    ) : (
-                      <>
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          onClick={handleCancelCompanyEdit}
-                          disabled={isSavingCompany}
-                        >
-                          Cancel
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          className="gap-2 transition-all" 
-                          onClick={handleSaveCompanyInfo}
-                          disabled={isSavingCompany}
-                        >
-                          {isSavingCompany ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                          Save Changes
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                  
                 </CardHeader>
-                <CardContent className="flex-1 overflow-y-auto">
-                  <div className="space-y-6 pt-6">
+                <CardContent className="p-6 py-0">
+                  <div className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      
+                      {/* Logo Upload Section */}
+                      <div className="flex flex-col gap-3 md:col-span-2 bg-muted/20 p-4 rounded-lg border border-border/50">
+                        <label className={`text-sm font-medium flex items-center gap-2 ${!isEditingCompany ? 'text-muted-foreground' : ''}`}>
+                          <ImageIcon className="w-4 h-4 text-primary" /> Company Logo
+                        </label>
+                        <div className="flex items-end gap-6">
+                          <div className="h-20 w-32 border-2 border-dashed border-border rounded-lg bg-background flex items-center justify-center overflow-hidden shrink-0">
+                            {(logoPreviewUrl || companyInfo.logo_url) ? (
+                              <img
+                                src={logoPreviewUrl || companyInfo.logo_url}
+                                alt="Company Logo"
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">No Logo</span>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2 w-full max-w-sm">
+                            <div className="flex items-center gap-3">
+                              <label
+                                className={`inline-flex items-center justify-center px-4 py-2 rounded-full border-0 text-sm font-semibold transition-all ${
+                                  !isEditingCompany || isUploadingLogo || isDeletingLogo
+                                    ? "opacity-50 cursor-not-allowed bg-muted text-muted-foreground"
+                                    : "bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                                }`}
+                              >
+                                {(logoPreviewUrl || companyInfo.logo_url) ? "Change Logo" : "Choose File"}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  disabled={!isEditingCompany || isUploadingLogo || isDeletingLogo}
+                                  onChange={handleLogoUpload}
+                                  className="hidden"
+                                />
+                              </label>
+                              {!(logoPreviewUrl || companyInfo.logo_url) && (
+                                <span className="text-sm text-muted-foreground">No file chosen</span>
+                              )}
+                            </div>
+                            
+                            {isUploadingLogo && (
+                              <div className="w-full">
+                                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                                  <span>Uploading…</span>
+                                  <span>{uploadProgress}%</span>
+                                </div>
+                                <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-primary rounded-full transition-all duration-200 ease-out"
+                                    style={{ width: `${uploadProgress}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                            <p className="text-xs text-muted-foreground">Maximum file size: 5MB. Recommended square or landscape.</p>
+                            {isEditingCompany && (logoPreviewUrl || companyInfo.logo_url) && !isUploadingLogo && (
+                              <button
+                                type="button"
+                                onClick={handleDeleteLogo}
+                                disabled={isDeletingLogo}
+                                className="flex items-center gap-1.5 text-xs text-destructive hover:text-destructive/80 font-medium disabled:opacity-50 transition-colors w-fit"
+                              >
+                                {isDeletingLogo ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                                {isDeletingLogo ? "Removing…" : "Remove Logo"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="flex flex-col gap-2">
                         <label className={`text-sm font-medium ${!isEditingCompany ? 'text-muted-foreground' : ''}`}>Company Name</label>
                         <input
@@ -933,7 +1163,7 @@ export function SystemSettings() {
                         />
                       </div>
                       <div className="flex flex-col gap-2">
-                        <label className={`text-sm font-medium ${!isEditingCompany ? 'text-muted-foreground' : ''}`}>Proprietor / Representative</label>
+                        <label className={`text-sm font-medium ${!isEditingCompany ? 'text-muted-foreground' : ''}`}>Proprietor / Corporation</label>
                         <input
                           disabled={!isEditingCompany}
                           className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-75 disabled:bg-muted/50 transition-colors"
@@ -986,12 +1216,52 @@ export function SystemSettings() {
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Card 2: PDF Configuration */}
+              <Card className="flex flex-col border-primary/20 shadow-sm shrink-0 mb-8">
+                <CardHeader className="border-b px-6">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-primary" />
+                    Report Content Configuration
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-6 py-0">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+{PDF_SETTINGS_MAP.map((setting) => (
+  <div 
+    key={setting.key} 
+    className={`flex items-center justify-between p-3 rounded-md border transition-colors ${!isEditingCompany ? 'bg-muted/20 opacity-75 border-border/50' : 'bg-card border-border hover:border-primary/30'}`}
+  >
+    <span className="text-sm font-medium select-none">{setting.label}</span>
+    <label className={`relative inline-flex items-center ${isEditingCompany ? 'cursor-pointer' : 'cursor-default'}`}>
+      <input
+        type="checkbox"
+        disabled={!isEditingCompany}
+        // @ts-ignore
+        checked={companyInfo[setting.key] ?? true}
+        onChange={(e) => setCompanyInfo({ ...companyInfo, [setting.key]: e.target.checked })}
+        className="sr-only peer"
+      />
+      {/* Changes made: 
+        1. peer-checked:bg-emerald-500 sets the color.
+        2. dark:peer-checked:bg-emerald-500 forces the exact same color in dark mode.
+        3. peer-focus:ring-emerald-500/30 matches the focus ring color.
+      */}
+      <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-emerald-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 dark:after:border-zinc-600 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500 dark:peer-checked:bg-emerald-500 disabled:opacity-50 transition-colors"></div>
+    </label>
+  </div>
+))}
+                  </div>
+                </CardContent>
+              </Card>
+              
             </motion.div>
           </motion.div>
         )}
 
       </AnimatePresence>
 
+      {/* --- ADD/EDIT PROFILE MODAL --- */}
       <AnimatePresence>
         {showProfileModal && (
           <>
@@ -1023,16 +1293,18 @@ export function SystemSettings() {
                 <CardContent className="overflow-y-auto space-y-6 pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
                   <div className="p-1 space-y-6">
                     
+                    {/* Only Admin Banner Warning */}
                     {isEditingOnlyAdmin && (
                       <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-800 dark:text-amber-400 px-4 py-3 rounded-lg flex items-start gap-3 text-sm">
                         <Info className="w-5 h-5 shrink-0 mt-0.5" />
                         <div>
                           <p className="font-semibold mb-0.5">Primary Administrator Account</p>
-                          <p>Because this is the only admin account in the system, its Role and Status have been locked to prevent accidental lockouts.</p>
+                          <p>Because this is the only admin account in the system, its Role, Status, and Module Access have been locked to prevent accidental lockouts.</p>
                         </div>
                       </div>
                     )}
 
+                    {/* Section 1: Identity */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium">Username <span className="text-red-500">*</span></label>
@@ -1085,6 +1357,7 @@ export function SystemSettings() {
                         </div>
                       </div>
 
+                      {/* Locked Role Input with tooltip if it's the only admin */}
                       <div className="flex flex-col gap-2 relative">
                         <label className="text-sm font-medium">Role</label>
                         <div className="relative group w-full">
@@ -1109,6 +1382,7 @@ export function SystemSettings() {
                         </div>
                       </div>
 
+                      {/* Locked Status Input with tooltip if it's the only admin */}
                       <div className="flex flex-col gap-2 relative">
                         <label className="text-sm font-medium">Status</label>
                         <div className="relative group w-max">
@@ -1148,6 +1422,7 @@ export function SystemSettings() {
 
                     <div className="border-t" />
 
+                    {/* Section 2: Permissions */}
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -1159,7 +1434,7 @@ export function SystemSettings() {
                           size="sm" 
                           className="h-7 text-xs" 
                           onClick={handleSelectAllModules}
-                          disabled={isEditingOnlyAdmin}
+                          disabled={isEditingOnlyAdmin} // Prevent removing access from self accidentally
                         >
                           Toggle All
                         </Button>
@@ -1167,7 +1442,7 @@ export function SystemSettings() {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         {AVAILABLE_MODULES.map((module) => {
-                          const isSelected = formData.allowed_modules?.includes(module.id);
+                          const isSelected = isEditingOnlyAdmin ? true : formData.allowed_modules?.includes(module.id);
                           return (
                             <div
                               key={module.id}
@@ -1193,8 +1468,8 @@ export function SystemSettings() {
 
                 <div className="px-4 py-2 border-t flex items-center justify-between bg-card shrink-0">
                   <div className="flex gap-3">
-                    <Button onClick={handleSaveProfile} className="px-8">
-                      {editingProfileId ? "Update" : "Save"}
+                    <Button onClick={handleSaveProfile} disabled={loading} className="px-8">
+                      {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : editingProfileId ? "Update" : "Save"}
                     </Button>
                     <Button variant="outline" onClick={resetForm}>Cancel</Button>
                   </div>
@@ -1211,6 +1486,7 @@ export function SystemSettings() {
         )}
       </AnimatePresence>
 
+      {/* Delete/Archive Alert */}
       <AlertDialog
         open={alertConfig.isOpen}
         onOpenChange={(o) => setAlertConfig({ ...alertConfig, isOpen: o })}

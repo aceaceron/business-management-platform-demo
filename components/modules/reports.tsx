@@ -1,10 +1,12 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 // REMOVED: import { supabase } from "@/lib/supabase"
+// ADDED: Import dummy data generator
+import { generateDummyData } from "@/lib/dummyData" 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { 
-  BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LabelList 
+  BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LabelList 
 } from "recharts"
 import { 
   Loader2, 
@@ -15,165 +17,108 @@ import {
   Pencil,
   Check,
   X,
-  Calendar as CalendarIcon,
   UserCheck,
-  ShoppingBag
+  Calendar as CalendarIcon,
+  ShoppingBag,
+  Download,
+  Printer
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { 
+  Tooltip as ShadTooltip, 
+  TooltipContent, 
+  TooltipProvider, 
+  TooltipTrigger 
+} from "@/components/ui/tooltip"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
-import { format, subDays, subMonths } from "date-fns"
+import { format } from "date-fns"
 import { DateRange } from "react-day-picker"
 import { cn } from "@/lib/utils"
+import { motion, Variants, AnimatePresence } from "framer-motion"
 
-// --- INTERNAL DUMMY DATA GENERATOR ---
-// This replaces the backend fetch to ensure the UI works immediately
-const generateDummyData = () => {
-  const today = new Date()
-  const subMonthsDate = (n: number) => subMonths(today, n).toISOString()
-  const daysAgo = (n: number) => subDays(today, n).toISOString()
-  
-  // 1. Clients
-  const clients = [
-    { id: '1', name: 'Starbucks Ind.' },
-    { id: '2', name: 'Coffee Bean & Tea' },
-    { id: '3', name: 'Dunkin Donuts' },
-    { id: '4', name: 'Tim Hortons' },
-    { id: '5', name: 'Local Cafe Chain' }
-  ]
-
-  // 2. Employees
-  const employees = [
-    { 
-        id: 1, 
-        full_name: 'Alice Santos', 
-        status: 'active', 
-        start_date: '2023-01-01', 
-        work_days: JSON.stringify({ monday: true, tuesday: true, wednesday: true, thursday: true, friday: true }) 
-    },
-    { 
-        id: 2, 
-        full_name: 'Bob Cruz', 
-        status: 'active', 
-        start_date: '2023-03-15', 
-        work_days: JSON.stringify({ monday: true, tuesday: true, wednesday: true, thursday: true, friday: true }) 
-    },
-    { 
-        id: 3, 
-        full_name: 'Charlie Dantes', 
-        status: 'active', 
-        start_date: '2023-06-01', 
-        work_days: JSON.stringify({ monday: true, wednesday: true, friday: true }) 
-    }
-  ]
-
-  // 3. Inventory
-  const inventory = [
-    { id: 1, category: 'Raw Ingredients', name: 'Premium Coffee Beans', price: 800, quantity: 150, min_stock: 20 },
-    { id: 2, category: 'Packaging', name: 'Paper Cups (12oz)', price: 5, quantity: 5000, min_stock: 1000 },
-    { id: 3, category: 'Raw Ingredients', name: 'Sugar Syrup', price: 250, quantity: 40, min_stock: 10 },
-    { id: 4, category: 'Packaging', name: 'Cup Lids', price: 2, quantity: 4500, min_stock: 1000 },
-    { id: 5, category: 'Equipment', name: 'Espresso Machine Parts', price: 1500, quantity: 5, min_stock: 2 }
-  ]
-
-  // 4. Invoices & Items
-  const invoices = []
-  const invoiceItems = []
-  
-  // Generate invoices for the last 6 months
-  for (let i = 0; i < 50; i++) {
-    const isPaid = Math.random() > 0.2
-    const date = subDays(today, Math.floor(Math.random() * 180)).toISOString()
-    const invId = `inv_${i}`
-    const client = clients[Math.floor(Math.random() * clients.length)]
-    
-    // Items for this invoice
-    const numItems = Math.floor(Math.random() * 3) + 1
-    let invTotal = 0
-    
-    for (let j = 0; j < numItems; j++) {
-        const itemPrice = Math.floor(Math.random() * 500) + 100
-        const qty = Math.floor(Math.random() * 50) + 10
-        const total = itemPrice * qty
-        invTotal += total
-        
-        invoiceItems.push({
-            id: `item_${i}_${j}`,
-            invoice_id: invId,
-            name: ['Premium Beans', 'Paper Cups', 'Syrup', 'Pastry Box'][Math.floor(Math.random() * 4)],
-            quantity: qty,
-            total: total,
-            unit: 'pcs'
-        })
-    }
-
-    invoices.push({
-        id: invId,
-        date: date,
-        amount: invTotal,
-        status: isPaid ? 'paid' : 'pending',
-        client_id: client.id,
-        client_name: client.name
-    })
-  }
-
-  // 5. Expenses
-  const expenses = []
-  const categories = ['Utilities', 'Rent', 'Raw Materials', 'Marketing', 'Maintenance']
-  for (let i = 0; i < 30; i++) {
-      expenses.push({
-          id: `exp_${i}`,
-          date: subDays(today, Math.floor(Math.random() * 180)).toISOString(),
-          amount: Math.floor(Math.random() * 5000) + 500,
-          category: categories[Math.floor(Math.random() * categories.length)],
-          status: 'approved'
-      })
-  }
-
-  // 6. Payroll
-  const payroll = [
-      { id: 'p1', payment_date: subMonthsDate(0), net_pay: 45000, status: 'paid' },
-      { id: 'p2', payment_date: subMonthsDate(1), net_pay: 45000, status: 'paid' },
-      { id: 'p3', payment_date: subMonthsDate(2), net_pay: 42000, status: 'paid' },
-      { id: 'p4', payment_date: subMonthsDate(3), net_pay: 42000, status: 'paid' },
-  ]
-
-  // 7. Attendance
-  const attendance = []
-  // Generate attendance for employees for last 30 days
-  employees.forEach(emp => {
-      for(let i=0; i<30; i++) {
-          const d = subDays(today, i)
-          // Skip weekends randomly to simulate schedule
-          if (d.getDay() !== 0 && d.getDay() !== 6) { 
-              attendance.push({
-                  id: `att_${emp.id}_${i}`,
-                  employee_id: emp.id,
-                  date: d.toISOString(),
-                  time_in: '08:00',
-                  time_out: '17:00',
-                  status: 'present',
-                  breaks: JSON.stringify([{start: '12:00', end: '13:00'}])
-              })
-          }
+// --- Print stylesheet logic ---
+const PRINT_STYLE_ID = "report-print-styles";
+function ensurePrintStyles() {
+  if (document.getElementById(PRINT_STYLE_ID)) return;
+  const s = document.createElement("style");
+  s.id = PRINT_STYLE_ID;
+  s.textContent = `
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
-  })
-
-  return {
-      invoices,
-      invoiceItems,
-      expenses,
-      employees,
-      inventory,
-      attendance,
-      clients,
-      payroll,
-      settings: { value: '25' } // Target margin
-  }
+      body > * { display: none !important; }
+      #__report_print_clone__ {
+        display: block !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+      }
+      #__report_print_clone__ .pdf-page {
+        page-break-after: always !important;
+        break-after: page !important;
+        page-break-inside: avoid !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        height: 297mm !important; 
+        max-height: 297mm !important;
+      }
+      #__report_print_clone__ .pdf-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+      #__report_print_clone__ .print-grey-row {
+        background-color: #f3f4f6 !important;
+      }
+      @page { size: A4 portrait; margin: 0; }
+    }
+  `;
+  document.head.appendChild(s);
 }
+
+function handlePrint(sourceId: string) {
+  ensurePrintStyles();
+  const src = document.getElementById(sourceId);
+  if (!src) return;
+  const clone = src.cloneNode(true) as HTMLElement;
+  clone.id = "__report_print_clone__";
+  clone.removeAttribute("data-source-id");
+  document.body.appendChild(clone);
+  requestAnimationFrame(() => {
+    window.print();
+    const done = () => {
+      clone.remove();
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    setTimeout(() => clone.remove(), 2000); 
+  });
+}
+
+// --- Animation Variants ---
+const backdropVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+const modalVariants: Variants = {
+  hidden: { opacity: 0, scale: 0.95, y: 20 },
+  visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.2 } },
+  exit: { opacity: 0, scale: 0.95, y: 20, transition: { duration: 0.1 } },
+};
 
 export function Reports() {
   // 1. State Management
@@ -185,48 +130,123 @@ export function Reports() {
     inventory: [], 
     attendance: [], 
     clients: [],
-    payroll: [] 
+    payroll: [],
+    purchaseOrders: [] 
   })
   const [loading, setLoading] = useState(true)
   const [dateRange, setDateRange] = useState("6months") 
+  const [showReportPreview, setShowReportPreview] = useState(false)
+  const [pageGroups, setPageGroups] = useState<number[][]>([])
+  const sectionRefs = useRef<(HTMLDivElement | null)[]>([])
+  const measureContainerRef = useRef<HTMLDivElement>(null)
   
-  // Target Margin State
-  const [targetMargin, setTargetMargin] = useState<number>(20) // Default 20%
+  const [targetMargin, setTargetMargin] = useState<number>(20) 
   const [isEditingTarget, setIsEditingTarget] = useState(false)
   const [tempTarget, setTempTarget] = useState<string>("20")
+  const [salesTarget, setSalesTarget] = useState<number>(100000)
 
-  // Initialize custom dates (default to last 30 days)
+  const [companyInfo, setCompanyInfo] = useState({
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+  })
+
   const today = new Date()
   const lastMonth = new Date(new Date().setMonth(today.getMonth() - 1))
   
-  // Use DateRange object state instead of separate strings
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>({
     from: lastMonth,
     to: today,
   })
 
-  // 2. Data Fetching (MODIFIED to use dummy data)
+  // 2. Data Fetching - MODIFIED TO USE DUMMY DATA
   useEffect(() => {
     async function loadReportData() {
         // Simulate network delay
-        await new Promise(resolve => setTimeout(resolve, 800))
+        await new Promise(resolve => setTimeout(resolve, 800));
+
+        const dummy = generateDummyData();
         
-        const dummyData = generateDummyData()
+        // --- Synthesize missing relational data based on dummy data ---
         
+        // 1. Clients
+        const syntheticClients = [
+            { id: 'c1', name: 'Acme Corp' },
+            { id: 'c2', name: 'Global Tech Solutions' },
+            { id: 'c3', name: 'Local Coffee Shop' },
+            { id: 'c4', name: 'Jane Doe Enterprise' },
+        ];
+
+        // 2. Invoice Items (for "Sold Items" table)
+        // Create random items for each invoice to populate the graph
+        const syntheticInvoiceItems: any[] = [];
+        dummy.invoices.forEach((inv: any) => {
+             syntheticInvoiceItems.push({ 
+                invoice_id: inv.id, 
+                name: 'Consulting Service', 
+                quantity: 1, 
+                total: Number(inv.amount) * 0.7, 
+                unit: 'hr' 
+             });
+             syntheticInvoiceItems.push({ 
+                invoice_id: inv.id, 
+                name: 'Product Support', 
+                quantity: 1, 
+                total: Number(inv.amount) * 0.3, 
+                unit: 'session' 
+             });
+        });
+
+        // 3. Attendance (for "Attendance" table)
+        // Generate dummy attendance for active employees for the current month
+        const syntheticAttendance: any[] = [];
+        const currentYear = new Date().getFullYear();
+        const currentMonth = new Date().getMonth() + 1;
+        
+        dummy.employees.forEach((emp: any) => {
+            if (emp.status === 'active') {
+                for (let day = 1; day <= 20; day++) {
+                     // 80% chance of being present
+                     if (Math.random() > 0.2) {
+                         const dayStr = day.toString().padStart(2, '0');
+                         const monthStr = currentMonth.toString().padStart(2, '0');
+                         syntheticAttendance.push({
+                             employee_id: emp.id,
+                             date: `${currentYear}-${monthStr}-${dayStr}`,
+                             status: 'present',
+                             time_in: '09:00',
+                             time_out: '17:00',
+                             breaks: [] // assuming no breaks for simplicity
+                         });
+                     }
+                }
+            }
+        });
+
         setData({
-            invoices: dummyData.invoices,
-            invoiceItems: dummyData.invoiceItems,
-            expenses: dummyData.expenses,
-            employees: dummyData.employees,
-            inventory: dummyData.inventory,
-            attendance: dummyData.attendance,
-            clients: dummyData.clients,
-            payroll: dummyData.payroll
+            invoices: dummy.invoices || [],
+            invoiceItems: syntheticInvoiceItems,
+            expenses: dummy.expenses || [],
+            employees: dummy.employees || [],
+            inventory: dummy.inventory || [],
+            attendance: syntheticAttendance,
+            clients: syntheticClients,
+            payroll: dummy.payroll || [],
+            purchaseOrders: [] // Empty in dummy data
         })
 
-        if (dummyData.settings && dummyData.settings.value) {
-            setTargetMargin(Number(dummyData.settings.value))
-            setTempTarget(dummyData.settings.value)
+        if (dummy.settings) {
+            // Dummy settings is a single object { key: 'monthly_sales_target', value: '150000' }
+            setSalesTarget(Number(dummy.settings.value))
+            // Default target margin since it's missing in dummy
+            setTargetMargin(20) 
+            setTempTarget("20")
+        }
+
+        // Set default company info 
+        if (dummy.companyInfo) {
+            setCompanyInfo(dummy.companyInfo);
         }
 
         setLoading(false)
@@ -234,18 +254,55 @@ export function Reports() {
     loadReportData()
   }, [])
 
-  // --- Helper Functions ---
+  useEffect(() => {
+    if (!showReportPreview) {
+      setPageGroups([])
+      return
+    }
+    const timer = setTimeout(() => {
+      const container = measureContainerRef.current
+      if (!container) return
+
+      const mmToPx = container.offsetWidth / 210
+      const pageHeightPx    = Math.round(297 * mmToPx)
+      const paddingTopPx    = Math.round(20  * mmToPx)
+      const paddingBottomPx = Math.round(14  * mmToPx)
+      const footerHeightPx  = Math.round(14  * mmToPx) + 36 
+      const availablePx     = pageHeightPx - paddingTopPx - paddingBottomPx - footerHeightPx
+
+      const groups: number[][] = []
+      let currentGroup: number[] = []
+      let currentHeight = 0
+
+      sectionRefs.current.forEach((ref, idx) => {
+        if (!ref) return
+        const h = ref.offsetHeight
+        if (currentGroup.length > 0 && currentHeight + h > availablePx) {
+          groups.push([...currentGroup])
+          currentGroup = [idx]
+          currentHeight = h
+        } else {
+          currentGroup.push(idx)
+          currentHeight += h
+        }
+      })
+
+      if (currentGroup.length > 0) groups.push([...currentGroup])
+      setPageGroups(groups)
+    }, 80)
+
+    return () => clearTimeout(timer)
+  }, [showReportPreview])
   
   const handleSaveTarget = async () => {
     const val = parseFloat(tempTarget)
     if (isNaN(val)) return
 
-    // Optimistic Update
     setTargetMargin(val)
     setIsEditingTarget(false)
-
-    // Note: In a real app, you would save this to the backend here
-    console.log("Saved target margin:", val)
+    
+    // REMOVED SUPABASE SAVE
+    console.log("Local Update: Target margin set to", val)
   }
 
   const formatPHP = (amount: number) => {
@@ -253,17 +310,16 @@ export function Reports() {
   }
 
   const formatPdfCurrency = (amount: number) => {
-    return "PHP " + new Intl.NumberFormat('en-PH', { 
+    return "₱ " + new Intl.NumberFormat('en-PH', { 
         minimumFractionDigits: 2, 
         maximumFractionDigits: 2 
     }).format(amount)
   }
 
-  // Updated Date Logic to handle Range (Start & End)
   const getDateRangeBounds = () => {
     const now = new Date()
-    let start = new Date(0) // Default All Time Start
-    let end = new Date()    // Default End is Now
+    let start = new Date(0) 
+    let end = new Date()    
 
     if (dateRange === "custom") {
         if (customDateRange?.from) start = customDateRange.from
@@ -276,7 +332,6 @@ export function Reports() {
     } else if (dateRange === "6months") {
         start = new Date(now.setMonth(now.getMonth() - 6))
     }
-    // "all" leaves start at epoch (1970) and end at now
 
     return { start, end }
   }
@@ -294,10 +349,15 @@ export function Reports() {
     return d >= currentStart && d <= currentEnd
   })
 
-  // Filter Payroll (Labor Expenses)
   const filteredPayroll = data.payroll.filter((p: any) => {
-    const d = new Date(p.payment_date || p.created_at) // Fallback to created_at if payment_date missing
+    const d = new Date(p.payment_date || p.created_at)
     return p.status === 'paid' && d >= currentStart && d <= currentEnd
+  })
+
+  // Filter Purchase Orders
+  const filteredPurchaseOrders = data.purchaseOrders.filter((po: any) => {
+    const d = new Date(po.date)
+    return d >= currentStart && d <= currentEnd && (po.status === 'approved' || po.status === 'completed')
   })
 
   // KPI Calculations (Current Period)
@@ -305,53 +365,27 @@ export function Reports() {
     .filter((i:any) => i.status === 'paid')
     .reduce((acc: number, curr: any) => acc + Number(curr.amount), 0)
   
-  // Operational Expenses
   const opExpenses = filteredExpenses
     .filter((e:any) => e.status === 'approved')
     .reduce((acc: number, curr: any) => acc + Number(curr.amount), 0)
 
-  // Labor Expenses (Payroll)
   const laborExpenses = filteredPayroll
     .reduce((acc: number, curr: any) => acc + Number(curr.net_pay), 0)
 
-  const totalExpenses = opExpenses + laborExpenses
+  // Calculate Purchase Order Expenses
+  const poExpenses = filteredPurchaseOrders
+    .reduce((acc: number, curr: any) => acc + Number(curr.amount), 0)
+
+  // Combined Total Expenses
+  const totalExpenses = opExpenses + laborExpenses + poExpenses
 
   const totalProfit = totalRevenue - totalExpenses
   
-  // Calculate Profit Margin
   const profitMarginNum = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0
   const profitMargin = profitMarginNum.toFixed(1)
 
   const paidInvoicesCount = filteredInvoices.filter((inv: any) => inv.status === 'paid').length
   const pendingInvoicesCount = filteredInvoices.filter((inv: any) => inv.status === 'pending').length
-
-  // --- SOLD ITEMS CALCULATIONS ---
-  // Create a Set of filtered invoice IDs that are PAID
-  const validInvoiceIds = new Set(
-    filteredInvoices
-      .filter((inv: any) => inv.status === 'paid')
-      .map((inv: any) => inv.id)
-  );
-
-  const soldItemsMap = data.invoiceItems.reduce((acc: any, item: any) => {
-    // Only include items from the filtered paid invoices
-    if (validInvoiceIds.has(item.invoice_id)) {
-        const key = item.name; // Group by name
-        if (!acc[key]) {
-            acc[key] = { 
-                name: item.name, 
-                quantity: 0, 
-                total: 0, 
-                unit: item.unit || 'pcs' 
-            };
-        }
-        acc[key].quantity += Number(item.quantity);
-        acc[key].total += Number(item.total);
-    }
-    return acc;
-  }, {});
-
-  const soldItemsList = Object.values(soldItemsMap).sort((a: any, b: any) => b.total - a.total);
 
   // --- Comparative Logic ---
   const getPreviousPeriodThresholds = () => {
@@ -387,20 +421,96 @@ export function Reports() {
     })
     .reduce((acc: number, curr: any) => acc + Number(curr.net_pay), 0)
 
-  const prevExpenses = prevOpExpenses + prevPayroll
+  const prevPOExpenses = data.purchaseOrders
+    .filter((po: any) => {
+        const d = new Date(po.date)
+        return d >= prevStart && d < prevEnd && (po.status === 'approved' || po.status === 'completed')
+    })
+    .reduce((acc: number, curr: any) => acc + Number(curr.amount), 0)
+
+  const prevExpenses = prevOpExpenses + prevPayroll + prevPOExpenses
 
   const prevProfit = prevRevenue - prevExpenses
 
-  const calculateChange = (current: number, previous: number) => {
+  const calculateChangeAmount = (current: number, previous: number) => {
     if (previous === 0) return current > 0 ? 100 : 0
     return ((current - previous) / previous) * 100
   }
 
-  const revenueChange = calculateChange(totalRevenue, prevRevenue)
-  const expenseChange = calculateChange(totalExpenses, prevExpenses)
-  const profitChange = calculateChange(totalProfit, prevProfit)
+  const revenueChange = calculateChangeAmount(totalRevenue, prevRevenue)
+  const expenseChange = calculateChangeAmount(totalExpenses, prevExpenses)
+  const profitChange = calculateChangeAmount(totalProfit, prevProfit)
 
-  // Trend Indicator Component
+  const clientFirstSeen: Record<string, number> = {};
+  const sortedAllInvoices = [...data.invoices].sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  sortedAllInvoices.forEach((inv: any) => {
+    const clientId = inv.client_id || inv.clientId || inv.client;
+    if (clientId && !clientFirstSeen[clientId]) {
+      clientFirstSeen[clientId] = new Date(inv.date).getTime();
+    }
+  });
+
+  const currentActiveClients = new Set<string>();
+  const currentClientFrequency: Record<string, number> = {};
+  
+  filteredInvoices.forEach((inv: any) => {
+    const clientId = inv.client_id || inv.clientId || inv.client;
+    if (clientId) {
+        currentActiveClients.add(clientId);
+        currentClientFrequency[clientId] = (currentClientFrequency[clientId] || 0) + 1;
+    }
+  });
+
+  const newAccountsCount = Array.from(currentActiveClients).filter(clientId => {
+      const firstSeenTime = clientFirstSeen[clientId];
+      return firstSeenTime >= currentStart.getTime() && firstSeenTime <= currentEnd.getTime();
+  }).length;
+
+  const repeatClients = Object.values(currentClientFrequency).filter(count => count > 1).length;
+  // const repeatPurchaseRate = currentActiveClients.size > 0 ? (repeatClients / currentActiveClients.size) * 100 : 0;
+
+  const prevActiveClients = new Set<string>();
+  data.invoices.forEach((inv: any) => {
+    const d = new Date(inv.date).getTime();
+    if (d >= prevStart.getTime() && d < prevEnd.getTime()) {
+       const clientId = inv.client_id || inv.clientId || inv.client;
+       if (clientId) prevActiveClients.add(clientId);
+    }
+  });
+
+  let lostClients = 0;
+  prevActiveClients.forEach(id => {
+      if (!currentActiveClients.has(id)) lostClients++;
+  });
+  // const churnRate = prevActiveClients.size > 0 ? (lostClients / prevActiveClients.size) * 100 : 0;
+  
+  const targetAchievement = salesTarget > 0 ? Math.min((totalRevenue / salesTarget) * 100, 100) : 0;
+
+  const validInvoiceIds = new Set(
+    filteredInvoices
+      .filter((inv: any) => inv.status === 'paid')
+      .map((inv: any) => inv.id)
+  );
+
+  const soldItemsMap = data.invoiceItems.reduce((acc: any, item: any) => {
+    if (validInvoiceIds.has(item.invoice_id)) {
+        const key = item.name; 
+        if (!acc[key]) {
+            acc[key] = { 
+                name: item.name, 
+                quantity: 0, 
+                total: 0, 
+                unit: item.unit || 'pcs' 
+            };
+        }
+        acc[key].quantity += Number(item.quantity);
+        acc[key].total += Number(item.total);
+    }
+    return acc;
+  }, {});
+
+  const soldItemsList = Object.values(soldItemsMap).sort((a: any, b: any) => b.total - a.total);
+
   const TrendIndicator = ({ value, inverse = false }: { value: number, inverse?: boolean }) => {
     if (dateRange === "all") return null;
     const isPositive = value >= 0;
@@ -416,7 +526,6 @@ export function Reports() {
     );
   };
 
-  // Collect all unique expense categories from filtered expenses
   const allExpenseCategoryKeys = Array.from(
     new Set(
       filteredExpenses
@@ -425,8 +534,7 @@ export function Reports() {
     )
   ).sort() as string[]
 
-  // Monthly Trend Data
-  type MonthStat = { revenue: number; expenses: number; opExpenses: number; laborExpenses: number; profit: number; [key: string]: number }
+  type MonthStat = { revenue: number; expenses: number; opExpenses: number; laborExpenses: number; poExpenses: number; profit: number; [key: string]: number }
   const monthlyStats: Record<string, MonthStat> = {}
 
   const getMonthYear = (dateStr: string) => {
@@ -435,7 +543,7 @@ export function Reports() {
 
   const ensureMonth = (key: string) => {
     if (!monthlyStats[key]) {
-      const base: MonthStat = { revenue: 0, expenses: 0, opExpenses: 0, laborExpenses: 0, profit: 0 }
+      const base: MonthStat = { revenue: 0, expenses: 0, opExpenses: 0, laborExpenses: 0, poExpenses: 0, profit: 0 }
       allExpenseCategoryKeys.forEach(cat => { base[`cat_${cat}`] = 0 })
       monthlyStats[key] = base
     }
@@ -450,7 +558,6 @@ export function Reports() {
     }
   })
 
-  // Add Operational Expenses to Monthly Stats (per category)
   filteredExpenses.forEach((exp: any) => {
     if (exp.status === 'approved') {
         const monthYear = getMonthYear(exp.date)
@@ -464,7 +571,6 @@ export function Reports() {
     }
   })
 
-  // Add Payroll to Monthly Stats
   filteredPayroll.forEach((pay: any) => {
     if (pay.payment_date) {
         const monthYear = getMonthYear(pay.payment_date)
@@ -476,6 +582,15 @@ export function Reports() {
     }
   })
 
+  filteredPurchaseOrders.forEach((po: any) => {
+      const monthYear = getMonthYear(po.date)
+      ensureMonth(monthYear)
+      const amt = Number(po.amount)
+      monthlyStats[monthYear].expenses += amt
+      monthlyStats[monthYear].poExpenses = (monthlyStats[monthYear].poExpenses || 0) + amt
+      monthlyStats[monthYear].profit -= amt
+  })
+
   const trendData = Object.keys(monthlyStats)
     .map(month => ({
       month,
@@ -483,6 +598,7 @@ export function Reports() {
       expenses: monthlyStats[month].expenses,
       opExpenses: monthlyStats[month].opExpenses,
       laborExpenses: monthlyStats[month].laborExpenses,
+      poExpenses: monthlyStats[month].poExpenses,
       profit: monthlyStats[month].profit,
       ...allExpenseCategoryKeys.reduce((acc, cat) => {
         acc[`cat_${cat}`] = monthlyStats[month][`cat_${cat}`] || 0
@@ -496,19 +612,34 @@ export function Reports() {
     "#22d3ee", "#818cf8", "#e879f9", "#f472b6", "#94a3b8"
   ]
 
-  // --- Employee Attendance & Metrics Logic ---
+  const expensesByCategoryMap = filteredExpenses.reduce((acc: any, exp: any) => {
+    if (exp.status === 'approved') {
+        const cat = exp.category || "Uncategorized"
+        acc[cat] = (acc[cat] || 0) + Number(exp.amount)
+    }
+    return acc
+  }, {})
+
+  const detailedFinancialData = [
+    { name: "Total Revenue", value: totalRevenue, fill: "#10b981" }, 
+    ...(laborExpenses > 0 ? [{ name: "Payroll / Labor", value: laborExpenses, fill: "#6366f1" }] : []), 
+    ...(poExpenses > 0 ? [{ name: "Purchase Orders", value: poExpenses, fill: "#f59e0b" }] : []), // Amber for POs
+    ...Object.keys(expensesByCategoryMap).map((cat, idx) => ({
+      name: cat,
+      value: expensesByCategoryMap[cat],
+      fill: EXPENSE_CATEGORY_COLORS[idx % EXPENSE_CATEGORY_COLORS.length]
+    }))
+  ].sort((a, b) => b.value - a.value);
+
   const calculateHours = (start: string, end: string, breaks: any[]) => {
     if(!start || !end) return 0;
     
-    // We use an arbitrary date to compare times
     const d1 = new Date(`1970-01-01T${start}`);
     const d2 = new Date(`1970-01-01T${end}`);
     let diffMs = d2.getTime() - d1.getTime();
 
-    // Subtract Breaks
     if (Array.isArray(breaks) && breaks.length > 0) {
         breaks.forEach(brk => {
-             // Ensure break strings are formatted correctly, assume HH:MM or HH:MM:SS
              const breakStartStr = brk.start.length === 5 ? `${brk.start}:00` : brk.start;
              const breakEndStr = brk.end.length === 5 ? `${brk.end}:00` : brk.end;
 
@@ -524,8 +655,14 @@ export function Reports() {
     const hours = diffMs / (1000 * 60 * 60);
     return Math.max(0, hours);
   }
+  // Helper to force YYYY-MM-DD strings into local timezone midnights
+  const parseDateLocal = (dateStr: string) => {
+    if (!dateStr) return new Date();
+    const [y, m, d] = dateStr.split('T')[0].split('-').map(Number);
+    return new Date(y, m - 1, d); 
+  };
 
-  const employeeMetrics = data.employees
+ const employeeMetrics = data.employees
   .filter((e: any) => !e.archived && e.status === 'active')
   .map((emp: any) => {
     let workDaysConfig: any = {};
@@ -534,25 +671,36 @@ export function Reports() {
     } catch(e) { workDaysConfig = {} }
     if(!workDaysConfig) workDaysConfig = {};
 
-    const reportStart = currentStart;
-    const reportEnd = currentEnd;
-    const empStart = emp.start_date ? new Date(emp.start_date) : new Date(0); 
-    const empEnd = emp.end_date ? new Date(emp.end_date) : new Date("2100-01-01");
+    // 1. Set strict boundaries for the Report Range
+    const reportStart = new Date(currentStart);
+    reportStart.setHours(0,0,0,0);
+    const reportEnd = new Date(currentEnd);
+    reportEnd.setHours(23,59,59,999);
 
+    // 2. Safely parse Employee start/end dates locally
+    const empStart = emp.start_date ? parseDateLocal(emp.start_date) : new Date(0); 
+    const empEnd = emp.end_date ? parseDateLocal(emp.end_date) : new Date("2100-01-01");
+    empEnd.setHours(23,59,59,999);
+
+    // 3. Establish strict calculation boundaries
     const calcStart = new Date(Math.max(reportStart.getTime(), empStart.getTime()));
+    calcStart.setHours(0,0,0,0); 
     
     const now = new Date();
     const effectiveEndLimit = new Date(Math.min(reportEnd.getTime(), empEnd.getTime(), now.getTime()));
-    const calcEnd = effectiveEndLimit;
+    const calcEnd = new Date(effectiveEndLimit);
+    calcEnd.setHours(23,59,59,999);
 
     let expectedDays = 0;
     
+    // In dummy mode, we might not have detailed work configs, so we assume 5 days a week for estimation if config is empty
+    if (Object.keys(workDaysConfig).length === 0) {
+        workDaysConfig = { monday: true, tuesday: true, wednesday: true, thursday: true, friday: true };
+    }
+
     if (calcStart <= calcEnd) {
         let loopDate = new Date(calcStart);
-        loopDate.setHours(0,0,0,0);
-        
         const loopEndDate = new Date(calcEnd);
-        loopEndDate.setHours(23,59,59,999);
 
         while (loopDate <= loopEndDate) {
             const dayName = loopDate.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
@@ -563,8 +711,9 @@ export function Reports() {
         }
     }
 
+    // 4. Safely parse the attendance records locally!
     const empAttendance = data.attendance.filter((att: any) => {
-        const d = new Date(att.date);
+        const d = parseDateLocal(att.date);
         return att.employee_id === emp.id && 
                d.getTime() >= calcStart.getTime() && 
                d.getTime() <= calcEnd.getTime() && 
@@ -590,17 +739,27 @@ export function Reports() {
         attendanceRate = 100; 
     }
 
+    const calcStartStr = calcStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const calcEndStr = calcEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    
+    // Safely parse tooltip dates locally too
+    const workedDates = empAttendance
+      .map((att: any) => parseDateLocal(att.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+      .filter((value: any, index: any, self: any) => self.indexOf(value) === index); 
+
     return {
-      name: emp.full_name,
+      name: emp.name || emp.full_name,
       daysPresent,
       expectedDays,
       totalHours: totalHours.toFixed(2), 
-      attendanceRate: Math.min(100, attendanceRate)
+      attendanceRate: Math.min(100, attendanceRate),
+      calcStart: calcStartStr,
+      calcEnd: calcEndStr,
+      workedDates
     }
   })
   .sort((a: any, b: any) => b.attendanceRate - a.attendanceRate)
 
-  // --- Client Revenue Calculation ---
   const clientRevenue = filteredInvoices.reduce((acc: any, inv: any) => {
     if (inv.status === 'paid') {
       const clientId = inv.client_id || inv.clientId || inv.client;
@@ -618,18 +777,27 @@ export function Reports() {
     .slice(0, 5);
 
   const inventoryByCategory = data.inventory.reduce((acc: any, item: any) => {
+    // Dummy inventory might not have category, default to 'General'
+    const cat = item.category || 'General';
     const value = item.quantity * item.price
-    acc[item.category] = (acc[item.category] || 0) + value
+    acc[cat] = (acc[cat] || 0) + value
     return acc
   }, {})
   
-  // MODIFIED: Filter out categories with 0 value
-  const inventoryChartData = Object.keys(inventoryByCategory)
+  const rawInventoryChartData = Object.keys(inventoryByCategory)
     .map(cat => ({
       name: cat,
       value: inventoryByCategory[cat]
     }))
-    .filter(item => item.value > 0);
+    .filter(item => item.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  const totalInventoryValue = rawInventoryChartData.reduce((sum, item) => sum + item.value, 0);
+
+  const inventoryChartData = rawInventoryChartData.map(item => ({
+    ...item,
+    percent: totalInventoryValue > 0 ? ((item.value / totalInventoryValue) * 100).toFixed(1) : "0.0"
+  }));
 
   const topPendingInvoices = filteredInvoices
         .filter((i: any) => i.status === 'pending')
@@ -638,7 +806,6 @@ export function Reports() {
 
   const COLORS = ["#4DB6AC", "#5C85D6", "#B0BEC5", "#4A90A4", "#7986CB"]
   
-  // Custom Tooltip Style (White Background Override)
   const customTooltipStyle = {
     backgroundColor: '#ffffff',
     borderColor: '#e2e8f0', 
@@ -648,369 +815,487 @@ export function Reports() {
   }
 
   const customTooltipItemStyle = {
-      color: '#1e293b' // Dark text for white background
+      color: '#1e293b' 
   }
 
-  // --- EXPORT FUNCTION (Styled like Receipts) ---
+  const dateOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
+  let formalPeriod = "All Time"
+  const { start: printStart, end: printEnd } = getDateRangeBounds()
+
+  if (dateRange === "custom") {
+      if (customDateRange?.from && customDateRange?.to) {
+          formalPeriod = `${format(printStart, "MMM dd, yyyy")} - ${format(printEnd, "MMM dd, yyyy")}`
+      } else if (customDateRange?.from) {
+          formalPeriod = `Since ${format(printStart, "MMM dd, yyyy")}`
+      } else {
+          formalPeriod = "Custom Range"
+      }
+  } else if (dateRange === "6months") {
+      formalPeriod = "Last 6 Months"
+  } else if (dateRange === "3months") {
+      formalPeriod = "Last 3 Months"
+  } else if (dateRange === "1month") {
+      formalPeriod = "Last Month"
+  }
+
+  const allPendingInvoices = filteredInvoices
+      .filter((i: any) => i.status === 'pending')
+      .sort((a: any, b: any) => Number(b.amount) - Number(a.amount))
+  
+  const totalPendingAmount = allPendingInvoices.reduce((acc: number, curr: any) => acc + Number(curr.amount), 0);
+
+  const allRevenueSources = Object.keys(clientRevenue)
+      .map(client => ({ name: client, value: clientRevenue[client] }))
+      .sort((a, b) => b.value - a.value)
+
+  const expensesByCategoryPreview = filteredExpenses.reduce((acc: any, exp: any) => {
+      const cat = exp.category || "Uncategorized"
+      acc[cat] = (acc[cat] || 0) + Number(exp.amount)
+      return acc
+  }, {})
+
+  if (laborExpenses > 0) {
+      expensesByCategoryPreview["Payroll / Salaries"] = laborExpenses
+  }
+
+  if (poExpenses > 0) {
+      expensesByCategoryPreview["Purchase Orders"] = poExpenses
+  }
+
+  const allExpenseCategories = Object.keys(expensesByCategoryPreview)
+      .map(cat => ({ name: cat, value: expensesByCategoryPreview[cat] }))
+      .sort((a, b) => b.value - a.value)
+
+  const totalExpensesValue = totalExpenses 
+
+  const sanitizeFileName = (str: string): string =>
+  (str || "")
+    .replace(/[/\\?%*:|"<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
   const handleExportReport = () => {
-    const doc = new jsPDF("p", "pt", "a4")
-    const pageWidth = doc.internal.pageSize.getWidth()
-    const pageHeight = doc.internal.pageSize.getHeight()
+    const element = document.getElementById("report-modal-content");
+    if (!element) return;
 
-    // Determine Period Text
-    let formalPeriod = "All Time"
-    const { start, end } = getDateRangeBounds()
+    const safeCompanyName = sanitizeFileName(
+      companyInfo.company_name || "Company"
+    );
 
-    if (dateRange === "custom") {
-        formalPeriod = "Custom Range"
-    } else if (dateRange === "6months") {
-        formalPeriod = "Last 6 Months"
-    } else if (dateRange === "3months") {
-        formalPeriod = "Last 3 Months"
-    } else if (dateRange === "1month") {
-        formalPeriod = "Last Month"
+    const finalFileName = `${safeCompanyName}-PerformanceReport-${new Date()
+      .toISOString()
+      .split("T")[0]}`;
+
+    const printContents = element.innerHTML;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "absolute";
+    iframe.style.width = "210mm"; 
+    iframe.style.height = "0px";
+    iframe.style.border = "none";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(`
+        <html>
+          <head>
+            <title>${finalFileName}</title>
+            <script src="https://cdn.tailwindcss.com"></script>
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+            <style>
+              body {
+                margin: 0;
+                padding: 0;
+                background: #ffffff;
+              }
+              @page {
+                size: A4 portrait;
+                margin: 0;
+              }
+              #report-modal-content {
+                width: 210mm;
+              }
+              #report-modal-content .pdf-page {
+                margin: 0 !important;
+                padding: 20mm 18mm 14mm !important;
+                box-shadow: none !important;
+                height: 296mm !important; 
+                max-height: 296mm !important;
+                overflow: hidden !important; 
+                page-break-after: always !important;
+                page-break-inside: avoid !important;
+                box-sizing: border-box !important;
+              }
+              #report-modal-content .pdf-page:last-child {
+                page-break-after: auto !important;
+              }
+              .print-grey-row {
+                background-color: #f3f4f6 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
+            </style>
+          </head>
+          <body>
+            <div id="report-modal-content">
+               ${printContents}
+            </div>
+            <script>
+              window.onload = function() {
+                const element = document.getElementById('report-modal-content');
+                const opt = {
+                  margin: 0,
+                  filename: '${finalFileName}.pdf',
+                  image: { type: 'jpeg', quality: 0.98 },
+                  html2canvas: { scale: 2, scrollY: 0 },
+                  jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                  pagebreak: { mode: ['css'] } 
+                };
+                html2pdf().set(opt).from(element).save();
+              };
+            </script>
+          </body>
+        </html>
+      `);
+      doc.close();
+
+      setTimeout(() => {
+        document.body.removeChild(iframe);
+      }, 8000); 
     }
-
-    const dateOptions: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric' }
-    const dateDuration = dateRange === "all" 
-        ? "" 
-        : `${start.toLocaleDateString('en-US', dateOptions)} - ${end.toLocaleDateString('en-US', dateOptions)}`
-    
-    // --- 1. HEADER (Official Style) ---
-    doc.setTextColor(0, 0, 0)
-    doc.setFont("helvetica", "bold")
-    doc.setFontSize(14)
-    doc.text("CrownFoods Food Products Manufacturing", 40, 50)
-    
-    doc.setFont("helvetica", "italic")
-    doc.setFontSize(9)
-    doc.text("Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal, 1920", 40, 62)
-    doc.text("REX R. Landa - Prop", 40, 72)
-    doc.text("VAT Reg TIN 121-212-536-00000", 40, 82)
-
-    doc.setFont("helvetica", "normal")
-    doc.setFontSize(24)
-    doc.text("Performance Report", pageWidth - 40, 50, { align: "right" })
-    
-    doc.setFontSize(10)
-    const rightInfoX = pageWidth - 40
-    let currentRightY = 75
-    
-    doc.setFont("helvetica", "bold")
-    doc.text("Period:", rightInfoX - 200, currentRightY)
-    doc.setFont("helvetica", "normal")
-    doc.text(dateDuration || "All Time", rightInfoX, currentRightY, { align: "right" })
-    currentRightY += 12
-
-    doc.setFont("helvetica", "bold")
-    doc.text("Date:", rightInfoX - 200, currentRightY)
-    doc.setFont("helvetica", "normal")
-    doc.text(new Date().toLocaleDateString('en-US', dateOptions), rightInfoX, currentRightY, { align: "right" })
-
-    // --- TABLE STYLES ---
-    const tableThemeStyles = {
-        theme: "plain" as const, 
-        styles: { 
-            font: "helvetica", 
-            fontSize: 9, 
-            cellPadding: 5,
-            lineColor: [0, 0, 0] as [number, number, number],
-            lineWidth: 0.5,
-            textColor: [0, 0, 0] as [number, number, number]
-        },
-        headStyles: { 
-            fillColor: [255, 255, 255] as [number, number, number], 
-            textColor: [0, 0, 0] as [number, number, number], 
-            fontStyle: 'bold' as const,
-            lineWidth: 0.5,
-            lineColor: [0, 0, 0] as [number, number, number]
-        },
-        bodyStyles: {
-             textColor: [0, 0, 0] as [number, number, number],
-             lineWidth: 0.5,
-             lineColor: [0, 0, 0] as [number, number, number]
-        },
-        alternateRowStyles: { 
-            fillColor: [243, 244, 246] as [number, number, number] 
-        }, 
-    }
-
-    // --- SECTION 1: FINANCIAL OVERVIEW ---
-    let finalY = 110
-    doc.setFontSize(12)
-    doc.setFont("helvetica", "bold")
-    doc.text("FINANCIAL OVERVIEW", 40, finalY)
-
-    autoTable(doc, {
-        startY: finalY + 10,
-        ...tableThemeStyles,
-        head: [["METRIC", "VALUE"]],
-        body: [
-        ["Total Revenue", formatPdfCurrency(totalRevenue)],
-        ["Total Expenses", formatPdfCurrency(totalExpenses)],
-        ["Net Profit", formatPdfCurrency(totalProfit)],
-        ["Profit Margin", `${profitMargin}%`],
-        ],
-        columnStyles: { 
-            0: { fontStyle: 'bold' as const, cellWidth: 200 }, 
-            1: { halign: 'right' } 
-        },
-    })
-
-    // --- SECTION 2: OPERATIONAL METRICS ---
-    finalY = (doc as any).lastAutoTable.finalY + 30
-    doc.text("OPERATIONAL METRICS", 40, finalY)
-
-    const totalInv = filteredInvoices.length || 1
-    const paidPct = ((paidInvoicesCount / totalInv) * 100).toFixed(1)
-    const pendingPct = ((pendingInvoicesCount / totalInv) * 100).toFixed(1)
-
-    autoTable(doc, {
-        startY: finalY + 10,
-        ...tableThemeStyles,
-        head: [["OPERATIONAL METRIC", "COUNT / VALUE", "STATUS"]],
-        body: [
-        ["Invoices Issued", filteredInvoices.length, "100% Volume"],
-        ["Paid Invoices", `${paidInvoicesCount} (${paidPct}%)`, "Completed"],
-        ["Pending Invoices", `${pendingInvoicesCount} (${pendingPct}%)`, "Action Required"],
-        ["Expense Claims (Approved)", filteredExpenses.length, "Processed"],
-        ["Payroll Records (Paid)", filteredPayroll.length, "Processed"],
-        ],
-        columnStyles: { 1: { halign: 'right' }, 2: { halign: 'center' } }
-    })
-
-    // --- SECTION 3: EMPLOYEE ATTENDANCE ---
-    finalY = (doc as any).lastAutoTable.finalY + 30
-    
-    if (finalY > pageHeight - 100) {
-        doc.addPage()
-        finalY = 40
-    }
-    
-    doc.text("EMPLOYEE ATTENDANCE & HOURS", 40, finalY)
-
-    autoTable(doc, {
-        startY: finalY + 10,
-        ...tableThemeStyles,
-        head: [["EMPLOYEE", "DAYS PRESENT", "TOTAL HOURS", "ATTENDANCE RATE"]],
-        body: employeeMetrics.slice(0, 15).map((e: any) => [
-        e.name,
-        `${e.daysPresent} / ${e.expectedDays}`,
-        `${e.totalHours} hrs`,
-        `${e.attendanceRate}%`
-        ]),
-        columnStyles: { 2: { halign: 'right' }, 3: { halign: 'center' } }
-    })
-
-    // --- SECTION 4: SOLD ITEMS PERFORMANCE (New Section) ---
-    finalY = (doc as any).lastAutoTable.finalY + 30
-    if (finalY > pageHeight - 100) {
-        doc.addPage()
-        finalY = 40
-    }
-
-    doc.text("SOLD ITEMS PERFORMANCE", 40, finalY)
-
-    // Calculate Totals
-    const totalSoldQty = soldItemsList.reduce((acc: number, item: any) => acc + item.quantity, 0)
-    const totalSoldRevenue = soldItemsList.reduce((acc: number, item: any) => acc + item.total, 0)
-
-    const soldItemsBody = soldItemsList.map((item: any) => [
-        item.name,
-        `${item.quantity} ${item.unit}`,
-        formatPdfCurrency(item.total)
-    ])
-
-    // Add Total Row
-    soldItemsBody.push([
-        "TOTAL",
-        totalSoldQty.toString(),
-        formatPdfCurrency(totalSoldRevenue)
-    ])
-
-    autoTable(doc, {
-        startY: finalY + 10,
-        ...tableThemeStyles,
-        head: [["PRODUCT NAME", "QTY SOLD", "TOTAL REVENUE"]],
-        body: soldItemsBody,
-        columnStyles: { 
-            1: { halign: 'right' }, 
-            2: { halign: 'right' } 
-        },
-        didParseCell: function(data) {
-            // Bold the last row (Total)
-            if (data.row.index === soldItemsBody.length - 1) {
-                data.cell.styles.fontStyle = 'bold' as const;
-            }
-        }
-    })
-
-    // --- KEY BUSINESS INSIGHTS ---
-    // NO forced new page here. We calculate current Y based on previous table.
-    let currentY = (doc as any).lastAutoTable.finalY + 30
-
-    // Only add a page if we are too close to the bottom
-    if (currentY > pageHeight - 100) {
-        doc.addPage()
-        currentY = 40
-    }
-
-    doc.setFontSize(12)
-    doc.setFont("helvetica", "bold")
-    doc.text("KEY BUSINESS INSIGHTS", 40, currentY)
-    currentY += 20 
-
-    // --- 1. OUTSTANDING INVOICES ---
-    const allPendingInvoices = filteredInvoices
-        .filter((i: any) => i.status === 'pending')
-        .sort((a: any, b: any) => Number(b.amount) - Number(a.amount))
-    
-    const totalPendingAmount = allPendingInvoices.reduce((acc: number, curr: any) => acc + Number(curr.amount), 0);
-
-    const pendingBody = allPendingInvoices.length > 0 
-        ? allPendingInvoices.map((i: any) => {
-            const clientId = i.client_id || i.clientId || i.client;
-            const clientObj = data.clients.find((c: any) => String(c.id) === String(clientId));
-            const clientName = clientObj ? clientObj.name : (i.client_name || "Unknown Account");
-
-            return [
-              clientName, 
-              formatPdfCurrency(Number(i.amount)), 
-              new Date(i.date).toLocaleDateString()
-            ]
-          })
-        : [["No pending invoices", "-", "-"]];
-
-    if(allPendingInvoices.length > 0) {
-        pendingBody.push(["TOTAL PENDING", formatPdfCurrency(totalPendingAmount), ""]);
-    }
-
-    doc.setFontSize(10)
-    doc.text("1. All Pending Invoices", 40, currentY)
-
-    autoTable(doc, {
-        startY: currentY + 10,
-        ...tableThemeStyles,
-        head: [["ACCOUNT NAME", "INVOICE AMOUNT", "DUE DATE"]],
-        body: pendingBody,
-        columnStyles: { 1: { halign: 'right', fontStyle: 'bold' as const } },
-        didParseCell: function(data) {
-            if (allPendingInvoices.length > 0 && data.row.index === pendingBody.length - 1) {
-                data.cell.styles.fontStyle = 'bold' as const;
-            }
-        }
-    })
-
-    // --- 2. REVENUE SOURCES ---
-    const allRevenueSources = Object.keys(clientRevenue)
-        .map(client => ({ name: client, value: clientRevenue[client] }))
-        .sort((a, b) => b.value - a.value)
-
-    const revenueBody = allRevenueSources.length > 0
-        ? allRevenueSources.map((c: any) => {
-            const pct = totalRevenue > 0 ? ((c.value / totalRevenue) * 100).toFixed(1) : "0"
-            return [c.name, formatPdfCurrency(c.value), `${pct}%`]
-          })
-        : [["No account data", "-", "-"]]
-
-    if (allRevenueSources.length > 0) {
-        revenueBody.push(["TOTAL REVENUE", formatPdfCurrency(totalRevenue), "100.0%"]);
-    }
-
-    currentY = (doc as any).lastAutoTable.finalY + 25 
-    if (currentY > pageHeight - 100) {
-        doc.addPage();
-        currentY = 40;
-    }
-
-    doc.text("2. All Revenue Sources", 40, currentY)
-
-    autoTable(doc, {
-        startY: currentY + 10,
-        ...tableThemeStyles,
-        head: [["ACCOUNT NAME", "TOTAL REVENUE", "CONTRIBUTION"]],
-        body: revenueBody,
-        columnStyles: { 
-            1: { halign: 'right' },
-            2: { halign: 'right', fontStyle: 'bold' as const } 
-        },
-        didParseCell: function(data) {
-             if (allRevenueSources.length > 0 && data.row.index === revenueBody.length - 1) {
-                data.cell.styles.fontStyle = 'bold' as const;
-            }
-        }
-    })
-
-    // --- 3. EXPENSE CATEGORIES ---
-    const expensesByCategory = filteredExpenses.reduce((acc: any, exp: any) => {
-        const cat = exp.category || "Uncategorized"
-        acc[cat] = (acc[cat] || 0) + Number(exp.amount)
-        return acc
-    }, {})
-
-    if (laborExpenses > 0) {
-        expensesByCategory["Payroll / Salaries"] = laborExpenses
-    }
-
-    const allExpenseCategories = Object.keys(expensesByCategory)
-        .map(cat => ({ name: cat, value: expensesByCategory[cat] }))
-        .sort((a, b) => b.value - a.value)
-
-    const totalExpensesValue = totalExpenses 
-    
-    const expenseBody = allExpenseCategories.length > 0
-        ? allExpenseCategories.map((item: any) => {
-            const pct = totalExpensesValue > 0 ? ((item.value / totalExpensesValue) * 100).toFixed(1) : "0"
-            return [item.name, formatPdfCurrency(item.value), `${pct}%`]
-          })
-        : [["No expense data", "-", "-"]]
-
-     if (allExpenseCategories.length > 0) {
-        expenseBody.push(["TOTAL EXPENSES", formatPdfCurrency(totalExpensesValue), "100.0%"]);
-    }
-
-    currentY = (doc as any).lastAutoTable.finalY + 25
-    if (currentY > pageHeight - 100) {
-        doc.addPage()
-        currentY = 40
-    }
-
-    doc.text("3. All Expense Categories", 40, currentY)
-
-    autoTable(doc, {
-        startY: currentY + 10,
-        ...tableThemeStyles,
-        head: [["CATEGORY", "TOTAL SPENT", "SHARE OF EXPENSES"]],
-        body: expenseBody,
-        columnStyles: { 
-            1: { halign: 'right' },
-            2: { halign: 'right', fontStyle: 'bold' as const } 
-        },
-        didParseCell: function(data) {
-             if (allExpenseCategories.length > 0 && data.row.index === expenseBody.length - 1) {
-                data.cell.styles.fontStyle = 'bold' as const;
-            }
-        }
-    })
-
-    // --- FOOTER ---
-    const pageCount = (doc as any).internal.getNumberOfPages()
-    doc.setFontSize(8)
-    doc.setTextColor(0, 0, 0)
-    
-    for(let i = 1; i <= pageCount; i++) {
-        doc.setPage(i)
-        doc.setFont("helvetica", "bold")
-        doc.text('"THIS DOCUMENT IS FOR INTERNAL BUSINESS ANALYSIS ONLY"', pageWidth / 2, pageHeight - 30, { align: "center" })
-        
-        doc.setFont("helvetica", "normal")
-        doc.text(`Page ${i} of ${pageCount}`, pageWidth - 40, pageHeight - 15, { align: "right" })
-    }
-
-    doc.save(`CrownFoods_PerformanceReport_${new Date().toISOString().split("T")[0]}.pdf`)
-  }
+  };
 
   
+  const reportSections: React.ReactNode[] = [
+
+    <div key="header" className="flex justify-between items-start" style={{ paddingBottom: "8mm" }}>
+      <div style={{ width: "50%" }}>
+        <h1 className="font-bold" style={{ fontSize: "16pt", lineHeight: "1.2", marginBottom: "4px" }}>
+          {companyInfo.company_name || "Company Name"}
+        </h1>
+      </div>
+      <div className="text-right" style={{ width: "50%" }}>
+        <h2 style={{ fontSize: "16pt", fontWeight: "bold", lineHeight: "1.2", marginBottom: "4px" }}>
+          Performance Report
+        </h2>
+        <table style={{ fontSize: "10pt", float: "right", border: "none", marginTop: "4px" }}>
+          <tbody>
+            <tr>
+              <td className="font-bold" style={{ paddingRight: "12px", textAlign: "left", border: "none" }}>Period:</td>
+              <td style={{ textAlign: "right", border: "none", minWidth: "140px" }}>{formalPeriod}</td>
+            </tr>
+            <tr>
+              <td className="font-bold" style={{ paddingRight: "12px", textAlign: "left", border: "none" }}>Date:</td>
+              <td style={{ textAlign: "right", border: "none" }}>{format(new Date(), "MMM dd, yyyy")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>,
+
+    <div key="financial" style={{ paddingBottom: "6mm" }}>
+      <h3 className="font-bold text-[12pt] mb-2">FINANCIAL OVERVIEW</h3>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black w-[70%]">METRIC</th>
+            <th className="font-bold text-right p-[5px] border-black w-[30%]">VALUE</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-b border-black">
+            <td className="font-bold p-[5px] border-r border-black">Total Revenue</td>
+            <td className="text-right p-[5px]">{formatPdfCurrency(totalRevenue)}</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6] border-b border-black">
+            <td className="font-bold p-[5px] border-r border-black">Total Expenses</td>
+            <td className="text-right p-[5px]">{formatPdfCurrency(totalExpenses)}</td>
+          </tr>
+          <tr className="border-b border-black">
+            <td className="font-bold p-[5px] border-r border-black">Net Profit</td>
+            <td className="text-right p-[5px]">{formatPdfCurrency(totalProfit)}</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6]">
+            <td className="font-bold p-[5px] border-r border-black">Profit Margin</td>
+            <td className="text-right p-[5px]">
+                {profitMargin}%
+                <span className="text-[7pt] text-gray-600 block">(Target: {targetMargin}%)</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="sales-performance" style={{ paddingBottom: "6mm" }}>
+      <h3 className="font-bold text-[12pt] mb-2">SALES PERFORMANCE</h3>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black w-[70%]">METRIC</th>
+            <th className="font-bold text-right p-[5px] border-black w-[30%]">VALUE</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-b border-black">
+            <td className="p-[5px] border-r border-black">Sales Target Achievement</td>
+            <td className="text-right p-[5px]">{targetAchievement.toFixed(1)}% <span className="text-[7pt] text-gray-600 block">(Target: {formatPdfCurrency(salesTarget)})</span></td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6] border-b border-black">
+            <td className="p-[5px] border-r border-black">Repeat Purchases</td>
+            <td className="text-right p-[5px]">{repeatClients}</td>
+          </tr>
+          <tr className="border-b border-black">
+            <td className="p-[5px] border-r border-black">Churned Clients</td>
+            <td className="text-right p-[5px]">{lostClients}</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6]">
+            <td className="p-[5px] border-r border-black">New Accounts Acquired</td>
+            <td className="text-right p-[5px]">{newAccountsCount}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="operational" style={{ paddingBottom: "6mm" }}>
+      <h3 className="font-bold text-[12pt] mb-2">OPERATIONAL METRICS</h3>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">OPERATIONAL METRIC</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">COUNT / VALUE</th>
+            <th className="font-bold text-center p-[5px] border-black">STATUS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-b border-black">
+            <td className="p-[5px] border-r border-black">Invoices Issued</td>
+            <td className="text-right p-[5px] border-r border-black">{filteredInvoices.length}</td>
+            <td className="text-center p-[5px]">100% Volume</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6] border-b border-black">
+            <td className="p-[5px] border-r border-black">Paid Invoices</td>
+            <td className="text-right p-[5px] border-r border-black">
+              {paidInvoicesCount} ({((paidInvoicesCount / (filteredInvoices.length || 1)) * 100).toFixed(1)}%)
+            </td>
+            <td className="text-center p-[5px]">Completed</td>
+          </tr>
+          <tr className="border-b border-black">
+            <td className="p-[5px] border-r border-black">Pending Invoices</td>
+            <td className="text-right p-[5px] border-r border-black">
+              {pendingInvoicesCount} ({((pendingInvoicesCount / (filteredInvoices.length || 1)) * 100).toFixed(1)}%)
+            </td>
+            <td className="text-center p-[5px]">Action Required</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6] border-b border-black">
+            <td className="p-[5px] border-r border-black">Expense Claims (Approved)</td>
+            <td className="text-right p-[5px] border-r border-black">{filteredExpenses.length}</td>
+            <td className="text-center p-[5px]">Processed</td>
+          </tr>
+          <tr className="border-b border-black">
+            <td className="p-[5px] border-r border-black">Payroll Records (Paid)</td>
+            <td className="text-right p-[5px] border-r border-black">{filteredPayroll.length}</td>
+            <td className="text-center p-[5px]">Processed</td>
+          </tr>
+          <tr className="print-grey-row bg-[#f3f4f6]">
+            <td className="p-[5px] border-r border-black">Purchase Orders (Processed)</td>
+            <td className="text-right p-[5px] border-r border-black">{filteredPurchaseOrders.length}</td>
+            <td className="text-center p-[5px]">Processed</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="attendance" style={{ paddingBottom: "6mm" }}>
+      <h3 className="font-bold text-[12pt] mb-2">EMPLOYEE ATTENDANCE & HOURS</h3>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">EMPLOYEE</th>
+            <th className="font-bold text-left p-[5px] border-r border-black">DAYS PRESENT</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">TOTAL HOURS</th>
+            <th className="font-bold text-center p-[5px] border-black">ATTENDANCE RATE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {employeeMetrics.slice(0, 15).map((e: any, i: number) => (
+            <tr key={i} className={`border-b border-black ${i % 2 !== 0 ? 'print-grey-row bg-[#f3f4f6]' : ''}`}>
+              <td className="p-[5px] border-r border-black">{e.name}</td>
+              <td className="p-[5px] border-r border-black">{e.daysPresent} days</td>
+              <td className="text-right p-[5px] border-r border-black">{e.totalHours} hrs</td>
+              <td className="text-center p-[5px]">{e.attendanceRate}%</td>
+            </tr>
+          ))}
+          {employeeMetrics.length === 0 && (
+            <tr>
+              <td colSpan={4} className="p-[5px] text-center text-gray-500 italic">No attendance data found for this period.</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="sold-items" style={{ paddingBottom: "6mm" }}>
+      <h3 className="font-bold text-[12pt] mb-2">SOLD ITEMS PERFORMANCE</h3>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">PRODUCT NAME</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">QTY SOLD</th>
+            <th className="font-bold text-right p-[5px] border-black">TOTAL REVENUE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {soldItemsList.map((item: any, i: number) => (
+            <tr key={i} className={`border-b border-black ${i % 2 !== 0 ? 'print-grey-row bg-[#f3f4f6]' : ''}`}>
+              <td className="p-[5px] border-r border-black">{item.name}</td>
+              <td className="text-right p-[5px] border-r border-black">{item.quantity} {item.unit}</td>
+              <td className="text-right p-[5px]">{formatPdfCurrency(item.total)}</td>
+            </tr>
+          ))}
+          {soldItemsList.length === 0 && (
+            <tr className="border-b border-black">
+              <td colSpan={3} className="p-[5px] text-center text-gray-500 italic">No items sold.</td>
+            </tr>
+          )}
+          <tr>
+            <td className="font-bold p-[5px] border-r border-black">TOTAL</td>
+            <td className="font-bold text-right p-[5px] border-r border-black">
+              {soldItemsList.reduce((acc: number, item: any) => acc + item.quantity, 0)}
+            </td>
+            <td className="font-bold text-right p-[5px]">
+              {formatPdfCurrency(soldItemsList.reduce((acc: number, item: any) => acc + item.total, 0))}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="insights-heading" style={{ paddingBottom: "4mm", paddingTop: "4mm" }}>
+      <h3 className="font-bold text-[12pt]">KEY BUSINESS INSIGHTS</h3>
+    </div>,
+
+    <div key="pending-invoices" style={{ paddingBottom: "6mm" }}>
+      <p className="text-[10pt] mb-2">1. All Pending Invoices</p>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">ACCOUNT NAME</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">INVOICE AMOUNT</th>
+            <th className="font-bold text-center p-[5px] border-black">DUE DATE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {allPendingInvoices.map((inv: any, i: number) => {
+            const clientId = inv.client_id || inv.clientId || inv.client;
+            const clientObj = data.clients.find((c: any) => String(c.id) === String(clientId));
+            const clientName = clientObj ? clientObj.name : (inv.client_name || "Unknown Account");
+            return (
+              <tr key={i} className={`border-b border-black ${i % 2 !== 0 ? 'print-grey-row bg-[#f3f4f6]' : ''}`}>
+                <td className="p-[5px] border-r border-black">{clientName}</td>
+                <td className="text-right p-[5px] border-r border-black font-bold">{formatPdfCurrency(Number(inv.amount))}</td>
+                <td className="text-center p-[5px]">{new Date(inv.date).toLocaleDateString()}</td>
+              </tr>
+            );
+          })}
+          {allPendingInvoices.length === 0 && (
+            <tr className="border-b border-black">
+              <td className="p-[5px] border-r border-black">No pending invoices</td>
+              <td className="text-right p-[5px] border-r border-black font-bold">-</td>
+              <td className="text-center p-[5px]">-</td>
+            </tr>
+          )}
+          {allPendingInvoices.length > 0 && (
+            <tr>
+              <td className="font-bold p-[5px] border-r border-black">TOTAL PENDING</td>
+              <td className="font-bold text-right p-[5px] border-r border-black">{formatPdfCurrency(totalPendingAmount)}</td>
+              <td className="p-[5px]"></td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="revenue-sources" style={{ paddingBottom: "6mm" }}>
+      <p className="text-[10pt] mb-2">2. All Revenue Sources</p>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">ACCOUNT NAME</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">TOTAL REVENUE</th>
+            <th className="font-bold text-right p-[5px] border-black">CONTRIBUTION</th>
+          </tr>
+        </thead>
+        <tbody>
+          {allRevenueSources.map((c: any, i: number) => {
+            const pct = totalRevenue > 0 ? ((c.value / totalRevenue) * 100).toFixed(1) : "0";
+            return (
+              <tr key={i} className={`border-b border-black ${i % 2 !== 0 ? 'print-grey-row bg-[#f3f4f6]' : ''}`}>
+                <td className="p-[5px] border-r border-black">{c.name}</td>
+                <td className="text-right p-[5px] border-r border-black">{formatPdfCurrency(c.value)}</td>
+                <td className="text-right p-[5px] font-bold">{pct}%</td>
+              </tr>
+            );
+          })}
+          {allRevenueSources.length === 0 && (
+            <tr className="border-b border-black">
+              <td className="p-[5px] border-r border-black">No account data</td>
+              <td className="text-right p-[5px] border-r border-black">-</td>
+              <td className="text-right p-[5px] font-bold">-</td>
+            </tr>
+          )}
+          {allRevenueSources.length > 0 && (
+            <tr>
+              <td className="font-bold p-[5px] border-r border-black">TOTAL REVENUE</td>
+              <td className="text-right p-[5px] border-r border-black">{formatPdfCurrency(totalRevenue)}</td>
+              <td className="font-bold text-right p-[5px]">100.0%</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>,
+
+    <div key="expense-categories" style={{ paddingBottom: "6mm" }}>
+      <p className="text-[10pt] mb-2">3. All Expense Categories</p>
+      <table className="w-full text-[9pt] border-collapse border border-black">
+        <thead>
+          <tr className="border-b-2 border-black bg-white">
+            <th className="font-bold text-left p-[5px] border-r border-black">CATEGORY</th>
+            <th className="font-bold text-right p-[5px] border-r border-black">TOTAL SPENT</th>
+            <th className="font-bold text-right p-[5px] border-black">SHARE OF EXPENSES</th>
+          </tr>
+        </thead>
+        <tbody>
+          {allExpenseCategories.map((item: any, i: number) => {
+            const pct = totalExpensesValue > 0 ? ((item.value / totalExpensesValue) * 100).toFixed(1) : "0";
+            return (
+              <tr key={i} className={`border-b border-black ${i % 2 !== 0 ? 'print-grey-row bg-[#f3f4f6]' : ''}`}>
+                <td className="p-[5px] border-r border-black">{item.name}</td>
+                <td className="text-right p-[5px] border-r border-black">{formatPdfCurrency(item.value)}</td>
+                <td className="text-right p-[5px] font-bold">{pct}%</td>
+              </tr>
+            );
+          })}
+          {allExpenseCategories.length === 0 && (
+            <tr className="border-b border-black">
+              <td className="p-[5px] border-r border-black">No expense data</td>
+              <td className="text-right p-[5px] border-r border-black">-</td>
+              <td className="text-right p-[5px] font-bold">-</td>
+            </tr>
+          )}
+          {allExpenseCategories.length > 0 && (
+            <tr>
+              <td className="font-bold p-[5px] border-r border-black">TOTAL EXPENSES</td>
+              <td className="text-right p-[5px] border-r border-black">{formatPdfCurrency(totalExpensesValue)}</td>
+              <td className="font-bold text-right p-[5px]">100.0%</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>,
+  ]
+
   if(loading) return (
     <div className="p-8 flex justify-center">
       <Loader2 className="animate-spin" />
@@ -1019,7 +1304,6 @@ export function Reports() {
 
   return (
     <div className="p-8">
-      {/* Header & Controls */}
       <div className="mb-8 flex flex-col md:flex-row md:justify-between md:items-start gap-4">
         <div>
             <h1 className="text-3xl font-bold">Analytics</h1>
@@ -1080,13 +1364,99 @@ export function Reports() {
                     <option value="custom" className="dark:bg-zinc-950">Custom Range</option>
                 </select>
             </div>
-            <Button className="gap-2" onClick={handleExportReport}>
+            <Button className="gap-2" onClick={() => setShowReportPreview(true)}>
                 <FileText className="w-4 h-4" /> Export Report
             </Button>
         </div>
       </div>
+      
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>Business Insights Summary</CardTitle>
+          <CardDescription>Automated analysis of current period performance</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 ">
+            <div>
+              <h3 className="font-semibold mb-3 text-green-700 dark:text-green-400 flex items-center gap-2">
+                <ArrowUpRight className="w-4 h-4" /> Performance Highlights
+              </h3>
+              <ul className="space-y-2 text-sm text-foreground/70">
+                <li className="flex gap-2">✓ <span className="font-medium">Profitability:</span> {profitMargin}% margin achieved this period.</li>
+                <li className="flex gap-2">
+                  ✓ <span className="font-medium">Revenue Growth:</span> 
+                  <span className={revenueChange >= 0 ? "text-green-600 dark:text-green-400 ml-1" : "text-red-600 dark:text-red-400 ml-1"}>
+                    ({revenueChange >= 0 ? "+" : "-"}{Math.abs(revenueChange).toFixed(1)}%)
+                  </span> vs previous period.
+                </li>
+                <li className="flex gap-2">✓ <span className="font-medium">Attendance:</span> {employeeMetrics.filter((e:any) => e.attendanceRate >= 95).length} employees have perfect or near-perfect attendance.</li>
+                {totalProfit > prevProfit && (
+                    <li className="flex gap-2">✓ <span className="font-medium">Net Income:</span> Surpassed previous period's profit by {formatPHP(totalProfit - prevProfit)}.</li>
+                )}
+              </ul>
+            </div>
 
-      {/* KPI Cards */}
+            <div>
+              <h3 className="font-semibold mb-3 text-orange-700 dark:text-orange-400 flex items-center gap-2">
+                <Filter className="w-4 h-4" /> Operational Attention
+              </h3>
+              <ul className="space-y-2 text-sm text-foreground/70">
+                {pendingInvoicesCount > 0 ? (
+                    <li className="text-orange-800 dark:text-orange-300 font-medium">• {pendingInvoicesCount} invoices ({formatPHP(filteredInvoices.filter((i:any) => i.status === 'pending').reduce((a:number, b:any) => a + Number(b.amount), 0))}) currently pending payment.</li>
+                ) : (
+                    <li>• No pending invoices; collections are up to date.</li>
+                )}
+                
+                {data.inventory.filter((i:any) => i.quantity <= i.min_stock).length > 0 && (
+                    <li className="text-red-700 dark:text-red-400 font-medium">• {data.inventory.filter((i:any) => i.quantity <= i.min_stock).length} inventory items are at or below minimum stock levels.</li>
+                )}
+
+                {expenseChange !== 0 && (
+                    <li>
+                      • Operational expenses 
+                      <span className={expenseChange > 0 ? "text-red-600 dark:text-red-400 mx-1" : "text-green-600 dark:text-green-400 mx-1"}>
+                        ({expenseChange > 0 ? "+" : "-"}{Math.abs(expenseChange).toFixed(1)}%)
+                      </span> 
+                      compared to the previous period.
+                    </li>
+                )}
+
+                {employeeMetrics.some((e:any) => e.attendanceRate < 80) && (
+                    <li>• Low attendance rates (&lt;80%) detected for {employeeMetrics.filter((e:any) => e.attendanceRate < 80).length} employee(s).</li>
+                )}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3 text-blue-700 dark:text-blue-400 flex items-center gap-2">
+                <TrendingUp className="w-4 h-4" /> Strategic Recommendations
+              </h3>
+              <ul className="space-y-2 text-sm text-foreground/70">
+                {pendingInvoicesCount > 3 ? (
+                    <li className="font-medium text-blue-800 dark:text-blue-300">→ Prioritize collection for {topPendingInvoices.length} high-value outstanding accounts.</li>
+                ) : (
+                    <li>→ Explore new client acquisition to further increase revenue.</li>
+                )}
+
+                {data.inventory.some((i:any) => i.quantity <= i.min_stock) && (
+                    <li className="font-medium text-blue-800 dark:text-blue-300">→ Immediate restock required for critical inventory categories.</li>
+                )}
+
+                {profitMarginNum < targetMargin ? (
+                    <li>→ Review expense categories to improve margin to target ({targetMargin}%).</li>
+                ) : (
+                    <li>→ Current margins are healthy (above target); consider reinvesting surplus.</li>
+                )}
+
+                {employeeMetrics.some((e:any) => e.attendanceRate < 75) && (
+                    <li>→ Schedule check-ins for employees with frequent absences/schedule deviations.</li>
+                )}
+              </ul>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
         <Card>
             <CardContent className="p-4 py-0">
@@ -1163,73 +1533,52 @@ export function Reports() {
         </Card>
       </div>
 
-      {/* Row 1: Revenue vs Expenses & Profit Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <Card>
-          <CardHeader>
-            <CardTitle>Revenue vs Expenses</CardTitle>
-            <CardDescription>Revenue vs stacked expense categories per month</CardDescription>
+          <CardHeader className="flex flex-row items-start justify-between pb-2">
+            <div>
+              <CardTitle>Financial Breakdown</CardTitle>
+              <CardDescription>Total Revenue and specific expense categories</CardDescription>
+            </div>
+            <div className="flex flex-col items-end gap-1 text-sm mt-1">
+                <span className="text-green-600 dark:text-green-400 font-semibold bg-green-500/10 px-2 py-0.5 rounded">
+                    Total Revenue: {formatPHP(totalRevenue)}
+                </span>
+                <span className="text-red-500 dark:text-red-400 font-semibold bg-red-500/10 px-2 py-0.5 rounded">
+                    Total Expenses: {formatPHP(totalExpenses)}
+                </span>
+            </div>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={trendData} margin={{ top: 25, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip
-                  formatter={(val, name) => {
-                    const label = String(name).startsWith('cat_')
-                      ? String(name).replace('cat_', '')
-                      : name === 'laborExpenses' ? 'Payroll / Labor' : String(name)
-                    return [formatPHP(Number(val)), label]
-                  }}
+              <BarChart layout="vertical" data={detailedFinancialData} margin={{ left: 20, right: 30, top: 20, bottom: 0 }}>
+                <XAxis 
+                  type="number" 
+                  hide 
+                  domain={[0, (dataMax: number) => (dataMax * 1.2)]} 
+                />
+                <YAxis 
+                  dataKey="name" 
+                  type="category" 
+                  width={110} 
+                  tick={{fontSize: 11, fill: 'var(--foreground)'}} 
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip 
+                  formatter={(value) => formatPHP(Number(value))} 
                   contentStyle={customTooltipStyle}
                   itemStyle={customTooltipItemStyle}
                 />
-                <Legend
-                  formatter={(value) => {
-                    if (String(value).startsWith('cat_')) return String(value).replace('cat_', '')
-                    if (value === 'laborExpenses') return 'Payroll / Labor'
-                    return value
-                  }}
-                />
-                <Bar dataKey="revenue" fill="#4ade80" name="Revenue" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="revenue"
-                    position="top"
-                    formatter={(val: number) => formatPHP(val)}
-                    style={{ fontSize: '10px', fill: '#64748b', fontWeight: 600 }}
-                  />
-                </Bar>
-                {allExpenseCategoryKeys.map((cat, idx) => (
-                  <Bar
-                    key={`cat_${cat}`}
-                    dataKey={`cat_${cat}`}
-                    stackId="expenses"
-                    fill={EXPENSE_CATEGORY_COLORS[idx % EXPENSE_CATEGORY_COLORS.length]}
-                    name={`cat_${cat}`}
-                    radius={[0, 0, 0, 0]}
-                  >
-                    <LabelList
-                      dataKey={`cat_${cat}`}
-                      position="inside"
-                      formatter={(val: number) => val > 0 ? formatPHP(val) : ''}
-                      style={{ fontSize: '9px', fill: '#fff', fontWeight: 600 }}
-                    />
-                  </Bar>
-                ))}
-                <Bar dataKey="laborExpenses" stackId="expenses" fill="#7c3aed" name="laborExpenses" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="laborExpenses"
-                    position="inside"
-                    formatter={(val: number) => val > 0 ? formatPHP(val) : ''}
-                    style={{ fontSize: '9px', fill: '#fff', fontWeight: 600 }}
-                  />
-                  <LabelList
-                    dataKey="expenses"
-                    position="top"
-                    formatter={(val: number) => formatPHP(val)}
-                    style={{ fontSize: '10px', fill: '#64748b', fontWeight: 600 }}
+                <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={16}>
+                  {detailedFinancialData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                  <LabelList 
+                    dataKey="value" 
+                    position="right" 
+                    formatter={(val: number) => formatPHP(val)} 
+                    style={{ fontSize: '11px', fill: 'var(--foreground)', fontWeight: 500 }}
                   />
                 </Bar>
               </BarChart>
@@ -1273,7 +1622,7 @@ export function Reports() {
                   name="Net Profit"
                   dot={{ r: 4, fill: "#1e3a5f", strokeWidth: 0 }}
                   activeDot={{ r: 6, fill: "#1e3a5f" }}
-                  label={({ x, y, value }) => {
+                  label={({ x, y, value }: { x: number; y: number; value: number | null | undefined }) => {
                     if (value === undefined || value === null) return null;
                     const formatted = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value);
                     return (
@@ -1296,7 +1645,6 @@ export function Reports() {
         </Card>
       </div>
 
-      {/* Detailed Analysis Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           <Card>
             <CardHeader>
@@ -1305,29 +1653,35 @@ export function Reports() {
             </CardHeader>
             <CardContent>
                 <ResponsiveContainer width="100%" height={350}>
-                  {/* layout="vertical" makes the X-axis the value axis */}
-                  <BarChart layout="vertical" data={topClientsData} margin={{ left: 20, right: 30 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
-                    
-                    {/* MODIFIED: Added domain prop to create 20% padding at the end */}
+                  <BarChart layout="vertical" data={topClientsData} margin={{ left: 20, right: 30, top: 20, bottom: 0 }}>
                     <XAxis 
                       type="number" 
                       hide 
                       domain={[0, (dataMax: number) => (dataMax * 1.2)]} 
                     />
                     
-                    <YAxis dataKey="name" type="category" width={100} tick={{fontSize: 12}} />
+                    <YAxis 
+                      dataKey="name" 
+                      type="category" 
+                      width={100} 
+                      tick={{fontSize: 11, fill: 'var(--foreground)'}} 
+                      axisLine={false}
+                      tickLine={false}
+                    />
                     <Tooltip 
                         formatter={(value) => formatPHP(Number(value))} 
                         contentStyle={customTooltipStyle}
                         itemStyle={customTooltipItemStyle}
                     />
-                    <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={20}>
+                    <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={16}>
+                          {topClientsData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
                           <LabelList 
                             dataKey="value" 
                             position="right" 
                             formatter={(val: number) => formatPHP(val)} 
-                            style={{ fontSize: '12px', fill: 'var(--foreground)' }}
+                            style={{ fontSize: '11px', fill: 'var(--foreground)', fontWeight: 500 }}
                           />
                     </Bar>
                   </BarChart>
@@ -1341,63 +1695,65 @@ export function Reports() {
                 <CardDescription>Value distribution by category</CardDescription>
             </CardHeader>
             <CardContent>
-                <ResponsiveContainer width="100%" height={350}>
-                <PieChart>
-                    <Pie
-                      data={inventoryChartData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={70}
-                      outerRadius={110}
-                      dataKey="value"
-                      labelLine={{
-                        stroke: "#94a3b8",
-                        strokeWidth: 1,
-                      }}
-                      label={({ name, value, cx, cy, midAngle, outerRadius }) => {
-                        const RADIAN = Math.PI / 180;
-                        const radius = outerRadius + 30;
-                        const x = cx + radius * Math.cos(-midAngle * RADIAN);
-                        const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                        const formattedVal = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value);
-                        return (
-                          <text
-                            x={x}
-                            y={y}
-                            fill="#64748b"
-                            textAnchor={x > cx ? "start" : "end"}
-                            dominantBaseline="central"
-                            fontSize={11}
-                            fontWeight={500}
-                          >
-                            {`${name} ${formattedVal}`}
-                          </text>
-                        );
-                      }}
-                    >
-                      {inventoryChartData.map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                          stroke="white"
-                          strokeWidth={2}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => formatPHP(Number(value))}
-                      contentStyle={customTooltipStyle}
-                      itemStyle={customTooltipItemStyle}
-                    />
-                </PieChart>
-                </ResponsiveContainer>
+                <div className="flex flex-col md:flex-row items-center gap-6 h-[350px]">
+                   <div className="w-full md:w-[45%] h-[200px] md:h-full">
+                     <ResponsiveContainer width="100%" height="100%">
+                       <PieChart>
+                         <Pie
+                           data={inventoryChartData}
+                           cx="50%"
+                           cy="50%"
+                           innerRadius="60%"
+                           outerRadius="85%"
+                           paddingAngle={2}
+                           dataKey="value"
+                           stroke="none"
+                         >
+                           {inventoryChartData.map((entry, index) => (
+                             <Cell
+                               key={`cell-${index}`}
+                               fill={COLORS[index % COLORS.length]}
+                             />
+                           ))}
+                         </Pie>
+                         <Tooltip
+                           formatter={(value) => formatPHP(Number(value))}
+                           contentStyle={customTooltipStyle}
+                           itemStyle={customTooltipItemStyle}
+                         />
+                       </PieChart>
+                     </ResponsiveContainer>
+                   </div>
+
+                   <div className="w-full md:w-[55%] flex flex-col h-full">
+                      <div className="mb-4 pb-4 border-b border-border shrink-0">
+                        <p className="text-sm text-muted-foreground">Total Capital Value</p>
+                        <p className="text-2xl font-bold text-foreground">{formatPHP(totalInventoryValue)}</p>
+                      </div>
+                      <div className="flex-1 overflow-y-auto pr-2 space-y-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-muted-foreground/50">
+                        {inventoryChartData.map((item, idx) => (
+                          <div key={idx} className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                               <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: COLORS[idx % COLORS.length] }} />
+                               <span className="text-sm font-medium truncate max-w-[120px] lg:max-w-[150px]" title={item.name}>{item.name}</span>
+                            </div>
+                            <div className="flex flex-col items-end shrink-0">
+                               <span className="text-sm font-semibold">{formatPHP(item.value)}</span>
+                               <span className="text-xs text-muted-foreground">{item.percent}%</span>
+                            </div>
+                          </div>
+                        ))}
+                        {inventoryChartData.length === 0 && (
+                          <div className="text-center text-sm text-muted-foreground py-4">No data available</div>
+                        )}
+                      </div>
+                   </div>
+                </div>
             </CardContent>
           </Card>
       </div>
       
-      {/* Employee Attendance & Sold Items Performance */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
-        {/* Left Column: Employee Attendance */}
         <Card className="h-full flex flex-col">
           <CardHeader>
             <CardTitle>Employee Attendance & Hours</CardTitle>
@@ -1418,12 +1774,33 @@ export function Reports() {
                   {employeeMetrics.length > 0 ? (
                     employeeMetrics.map((emp: any) => (
                       <tr key={emp.name} className="border-b hover:bg-muted/50 transition-colors">
-                        <td className="py-3 font-medium text-sm flex items-center gap-2">
-                          <UserCheck className="w-3.5 h-3.5 text-muted-foreground" />
-                          {emp.name}
+                        <td className="py-3 font-medium text-sm">
+                          <TooltipProvider>
+                            <ShadTooltip delayDuration={200}>
+                              <TooltipTrigger asChild>
+                                <div className="flex items-center gap-2 cursor-help w-max">
+                                  <UserCheck className="w-3.5 h-3.5 text-muted-foreground" />
+                                  {emp.name}
+                                </div>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs space-y-2 z-[60]" side="right" align="start">
+                                <p className="font-semibold text-sm border-b pb-1 mb-1">Attendance Calculation</p>
+                                <p className="text-xs"><span className="font-medium text-muted-foreground">Period:</span> {emp.calcStart} - {emp.calcEnd}</p>
+                                <p className="text-xs"><span className="font-medium text-muted-foreground">Expected Work Days:</span> {emp.expectedDays}</p>
+                                <div className="text-xs">
+                                  <span className="font-medium text-muted-foreground">Dates Worked ({emp.daysPresent}):</span>
+                                  <div className="max-h-32 overflow-y-auto mt-1 flex flex-wrap gap-1 pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full">
+                                    {emp.workedDates.length > 0 ? emp.workedDates.map((d: string, i: number) => (
+                                      <span key={i} className="bg-muted text-muted-foreground px-1.5 py-0.5 rounded text-[10px] whitespace-nowrap">{d}</span>
+                                    )) : <span className="text-muted-foreground italic">No dates logged</span>}
+                                  </div>
+                                </div>
+                              </TooltipContent>
+                            </ShadTooltip>
+                          </TooltipProvider>
                         </td>
                         <td className="text-right py-3 text-xs">
-                          {emp.daysPresent}/{emp.expectedDays}
+                          {emp.daysPresent} days
                         </td>
                         <td className="text-right py-3 text-xs">
                            {emp.totalHours}
@@ -1450,7 +1827,6 @@ export function Reports() {
           </CardContent>
         </Card>
 
-        {/* Right Column: Sold Items Performance */}
         <Card className="h-full flex flex-col">
           <CardHeader>
             <CardTitle>Sold Items Performance</CardTitle>
@@ -1494,97 +1870,137 @@ export function Reports() {
         </Card>
       </div>
 
-      {/* Dynamic Business Summary */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Business Insights Summary</CardTitle>
-          <CardDescription>Automated analysis of current period performance</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* 1. Key Achievements */}
-            <div>
-              <h3 className="font-semibold mb-3 text-green-700 dark:text-green-400 flex items-center gap-2">
-                <ArrowUpRight className="w-4 h-4" /> Performance Highlights
-              </h3>
-              <ul className="space-y-2 text-sm text-foreground/70">
-                <li className="flex gap-2">✓ <span className="font-medium">Profitability:</span> {profitMargin}% margin achieved this period.</li>
-                <li className="flex gap-2">
-                  ✓ <span className="font-medium">Revenue Growth:</span> 
-                  <span className={revenueChange >= 0 ? "text-green-600 dark:text-green-400 ml-1" : "text-red-600 dark:text-red-400 ml-1"}>
-                    ({revenueChange >= 0 ? "+" : "-"}{Math.abs(revenueChange).toFixed(1)}%)
-                  </span> vs previous period.
-                </li>
-                <li className="flex gap-2">✓ <span className="font-medium">Attendance:</span> {employeeMetrics.filter((e:any) => e.attendanceRate >= 95).length} employees have perfect or near-perfect attendance.</li>
-                {totalProfit > prevProfit && (
-                    <li className="flex gap-2">✓ <span className="font-medium">Net Income:</span> Surpassed previous period's profit by {formatPHP(totalProfit - prevProfit)}.</li>
-                )}
-              </ul>
-            </div>
+      <AnimatePresence>
+        {showReportPreview && (
+          <>
+            <motion.div
+              key="view-report-backdrop"
+              variants={backdropVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed inset-0 bg-black/60 z-50 backdrop-blur-sm"
+              onClick={() => setShowReportPreview(false)}
+            />
+            <motion.div
+              key="view-report-modal"
+              variants={modalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed inset-0 z-50 flex flex-col items-center justify-start overflow-y-auto py-4 md:py-8"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-[210mm] max-w-full bg-background border border-border rounded-lg shadow-lg mb-4 p-3 flex items-center justify-between shrink-0">
+                <h3 className="font-semibold text-lg flex items-center gap-2 text-foreground">
+                  <FileText className="w-5 h-5 text-primary" /> Report Preview
+                </h3>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    onClick={() => handlePrint("report-modal-content")}
+                  >
+                    <Printer className="w-4 h-4" /> Print PDF
+                  </Button>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="gap-2"
+                    onClick={handleExportReport}
+                  >
+                    <Download className="w-4 h-4" /> Download PDF
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => setShowReportPreview(false)}>
+                    <X className="w-5 h-5" />
+                  </Button>
+                </div>
+              </div>
 
-            {/* 2. Areas to Monitor */}
-            <div>
-              <h3 className="font-semibold mb-3 text-orange-700 dark:text-orange-400 flex items-center gap-2">
-                <Filter className="w-4 h-4" /> Operational Attention
-              </h3>
-              <ul className="space-y-2 text-sm text-foreground/70">
-                {pendingInvoicesCount > 0 ? (
-                    <li className="text-orange-800 dark:text-orange-300 font-medium">• {pendingInvoicesCount} invoices ({formatPHP(filteredInvoices.filter((i:any) => i.status === 'pending').reduce((a:number, b:any) => a + Number(b.amount), 0))}) currently pending payment.</li>
-                ) : (
-                    <li>• No pending invoices; collections are up to date.</li>
-                )}
-                
-                {data.inventory.filter((i:any) => i.quantity <= i.min_stock).length > 0 && (
-                    <li className="text-red-700 dark:text-red-400 font-medium">• {data.inventory.filter((i:any) => i.quantity <= i.min_stock).length} inventory items are at or below minimum stock levels.</li>
-                )}
+              {pageGroups.length === 0 && (
+                <div
+                  ref={measureContainerRef}
+                  style={{
+                    position: "fixed",
+                    visibility: "hidden",
+                    pointerEvents: "none",
+                    width: "210mm",
+                    padding: "0 18mm",
+                    boxSizing: "border-box",
+                    top: 0,
+                    left: "-9999px",
+                    zIndex: -1,
+                  }}
+                >
+                  {reportSections.map((section, idx) => (
+                    <div key={idx} ref={(el) => { sectionRefs.current[idx] = el }}>
+                      {section}
+                    </div>
+                  ))}
+                </div>
+              )}
 
-                {expenseChange !== 0 && (
-                    <li>
-                      • Operational expenses 
-                      <span className={expenseChange > 0 ? "text-red-600 dark:text-red-400 mx-1" : "text-green-600 dark:text-green-400 mx-1"}>
-                        ({expenseChange > 0 ? "+" : "-"}{Math.abs(expenseChange).toFixed(1)}%)
-                      </span> 
-                      compared to the previous period.
-                    </li>
-                )}
+              {pageGroups.length === 0 ? (
+                <div className="bg-white shadow-2xl flex items-center justify-center"
+                  style={{ width: "210mm", height: "297mm" }}>
+                  <Loader2 className="animate-spin text-gray-400 w-8 h-8" />
+                </div>
+              ) : (
+                <div
+                  id="report-modal-content"
+                  className="text-black font-sans shrink-0"
+                  style={{ width: "210mm" }}
+                >
+                  {pageGroups.map((group, pageIdx) => {
+                    const totalPages = pageGroups.length
+                    return (
+                      <div
+                        key={pageIdx}
+                        className="bg-white shadow-2xl pdf-page" 
+                        style={{
+                          width: "210mm",
+                          height: "297mm",
+                          padding: "20mm 18mm 14mm",
+                          boxSizing: "border-box",
+                          position: "relative", 
+                          marginTop: pageIdx > 0 ? "8px" : 0,
+                        }}
+                      >
+                        <div style={{ overflow: "hidden" }}>
+                          {group.map((sectionIdx) => (
+                            <div key={sectionIdx}>
+                              {reportSections[sectionIdx]}
+                            </div>
+                          ))}
+                        </div>
 
-                {employeeMetrics.some((e:any) => e.attendanceRate < 80) && (
-                    <li>• Low attendance rates (&lt;80%) detected for {employeeMetrics.filter((e:any) => e.attendanceRate < 80).length} employee(s).</li>
-                )}
-              </ul>
-            </div>
+                        <div style={{ 
+                            position: "absolute",
+                            bottom: "14mm",
+                            left: "18mm",
+                            right: "18mm",
+                            borderTop: "1px solid #000", 
+                            paddingTop: "4mm", 
+                            textAlign: "center" 
+                        }}>
+                          <div className="text-[8pt] font-bold">
+                            "THIS DOCUMENT IS FOR INTERNAL BUSINESS ANALYSIS ONLY"
+                          </div>
+                          <div className="text-[8pt] mt-[2mm] text-right">
+                            Page {pageIdx + 1} out of {totalPages}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
-            {/* 3. Recommended Actions */}
-            <div>
-              <h3 className="font-semibold mb-3 text-blue-700 dark:text-blue-400 flex items-center gap-2">
-                <TrendingUp className="w-4 h-4" /> Strategic Recommendations
-              </h3>
-              <ul className="space-y-2 text-sm text-foreground/70">
-                {pendingInvoicesCount > 3 ? (
-                    <li className="font-medium text-blue-800 dark:text-blue-300">→ Prioritize collection for {topPendingInvoices.length} high-value outstanding accounts.</li>
-                ) : (
-                    <li>→ Explore new client acquisition to further increase revenue.</li>
-                )}
-
-                {data.inventory.some((i:any) => i.quantity <= i.min_stock) && (
-                    <li className="font-medium text-blue-800 dark:text-blue-300">→ Immediate restock required for critical inventory categories.</li>
-                )}
-
-                {profitMarginNum < targetMargin ? (
-                    <li>→ Review expense categories to improve margin to target ({targetMargin}%).</li>
-                ) : (
-                    <li>→ Current margins are healthy (above target); consider reinvesting surplus.</li>
-                )}
-
-                {employeeMetrics.some((e:any) => e.attendanceRate < 75) && (
-                    <li>→ Schedule check-ins for employees with frequent absences/schedule deviations.</li>
-                )}
-              </ul>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      
     </div>
   )
 }

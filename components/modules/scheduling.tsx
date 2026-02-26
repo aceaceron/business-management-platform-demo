@@ -1,9 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo, Fragment } from "react";
-// Import dummy data generator instead of supabase
+import { useState, useEffect, useMemo, Fragment, useRef } from "react";
 import { generateDummyData } from "@/lib/dummyData";
-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,6 +67,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { motion, Variants, AnimatePresence } from "framer-motion";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
@@ -172,8 +177,9 @@ interface Employee {
 
 type AttendanceStatus = "present" | "absent" | "late" | "on_leave";
 
+// Interface for Break Times
 interface BreakRecord {
-  id: string; 
+  id: string; // Unique ID for key mapping
   start: string;
   end: string;
 }
@@ -203,10 +209,16 @@ const getSavedSortConfig = (key: string, defaultSort: any) => {
   }
 };
 
+// --- Helper: Generate simple ID ---
 const generateId = () => Math.random().toString(36).substr(2, 9);
+
 
 export function Scheduling() {
   const [activeTab, setActiveTab] = useState<Tab>("events");
+
+  // Dynamic available years based on database
+  const [availableEventYears, setAvailableEventYears] = useState<number[]>([new Date().getFullYear()]);
+  const [availableAttendanceYears, setAvailableAttendanceYears] = useState<number[]>([new Date().getFullYear()]);
 
   // Scheduling States
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
@@ -282,6 +294,43 @@ export function Scheduling() {
     status: "active" as "active" | "inactive" | "on_leave",
   });
 
+  // --- Roster Employee ID Validation States ---
+  const [employeeIdWarning, setEmployeeIdWarning] = useState<string | null>(null);
+  const originalEmployeeIdRef = useRef<string | null>(null);
+
+  // Reset or initialize tracking when the form opens/closes
+  useEffect(() => {
+    if (!showRosterForm) {
+      setEmployeeIdWarning(null);
+      originalEmployeeIdRef.current = null;
+    } else if (showRosterForm && editingRosterId) {
+      const emp = employees.find(e => e.id === editingRosterId);
+      if (emp && originalEmployeeIdRef.current === null) {
+        originalEmployeeIdRef.current = emp.employee_id;
+      }
+    }
+  }, [showRosterForm, editingRosterId, employees]);
+
+  // Handle Input Change and Validation
+  const handleEmployeeIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setRosterFormData({ ...rosterFormData, employee_id: val });
+    setValidationError(null); // Clear main form validation
+
+    const normalized = val.trim().toLowerCase();
+    const isDuplicate = employees.some((emp) => {
+      if (!emp.employee_id) return false;
+      const isMatch = emp.employee_id.toLowerCase() === normalized;
+      const isSelf =
+        editingRosterId &&
+        originalEmployeeIdRef.current !== null &&
+        emp.employee_id.toLowerCase() === originalEmployeeIdRef.current.toLowerCase();
+      return isMatch && !isSelf;
+    });
+
+    setEmployeeIdWarning(isDuplicate ? "This Employee ID already exists." : null);
+  };
+
   const [rosterSortConfig, setRosterSortConfig] = useState<{
     key: keyof Employee;
     direction: "asc" | "desc";
@@ -355,70 +404,78 @@ export function Scheduling() {
 
   async function fetchData() {
     setLoading(true);
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 600));
+    
+    // Simulate network latency
+    await new Promise(resolve => setTimeout(resolve, 500));
 
+    // Load base dummy data from lib only if local state is empty
     const dummy = generateDummyData();
-    const today = new Date();
-    const currentMonthStr = today.toISOString().slice(0, 7);
 
-    // 1. Process Dummy Employees
-    const enrichedEmployees: Employee[] = dummy.employees.map((emp: any, index: number) => ({
-      ...emp,
-      id: String(emp.id),
-      employee_id: `EMP-00${index + 1}`,
-      full_name: emp.name, 
-      email: `${emp.name.toLowerCase()}@example.com`,
-      phone: "0917-000-0000",
-      address: "Metro Manila, PH",
-      department: index % 2 === 0 ? "Operations" : "Sales",
-      position: index === 0 ? "Manager" : "Staff",
-      roster_type: "weekly",
-      work_days: { monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false },
-    }));
-    setEmployees(enrichedEmployees);
+    if (events.length === 0) {
+      // Create some initial dummy events
+      const mockEvents: ScheduleEvent[] = [
+        { id: generateId(), title: 'Monthly Review', date: new Date().toISOString().split('T')[0], time: '10:00', duration: '1 hour', assignee: 'Alice, Bob', status: 'pending', archived: false },
+        { id: generateId(), title: 'Inventory Check', date: new Date(new Date().setDate(new Date().getDate() + 2)).toISOString().split('T')[0], time: '14:00', duration: '2 hours', assignee: 'Charlie', status: 'pending', archived: false }
+      ];
+      setEvents(mockEvents);
+      const years = Array.from(new Set(mockEvents.map(e => new Date(e.date).getFullYear())));
+      if (!years.includes(new Date().getFullYear())) years.push(new Date().getFullYear());
+      setAvailableEventYears(years.sort((a, b) => a - b));
+    }
 
-    // 2. Process Dummy Events
-    const mockEvents: ScheduleEvent[] = [
-      { id: "e1", title: "Quarterly Review", date: `${currentMonthStr}-05`, time: "10:00", duration: "1.5 hours", assignee: "All Staff", status: "completed", archived: false },
-      { id: "e2", title: "Inventory Audit", date: `${currentMonthStr}-15`, time: "14:00", duration: "3 hours", assignee: "Alice, Bob", status: "pending", archived: false },
-      { id: "e3", title: "Vendor Meeting", date: `${currentMonthStr}-22`, time: "11:00", duration: "45 minutes", assignee: "Charlie", status: "pending", archived: false },
-    ];
-    setEvents(mockEvents);
+    if (employees.length === 0) {
+      // Map dummy employees to our extended Employee interface
+      const mappedEmployees: Employee[] = dummy.employees.map(e => ({
+        id: String(e.id),
+        employee_id: `EMP00${e.id}`,
+        full_name: e.name,
+        email: `${e.name.toLowerCase()}@example.com`,
+        phone: '555-0100',
+        address: '123 Main St',
+        department: 'Operations',
+        position: 'Staff',
+        start_date: e.start_date,
+        end_date: (e as any).end_date || null,
+        shift: e.shift as any,
+        roster_type: 'weekly',
+        work_days: { monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false },
+        status: e.status as any,
+        archived: e.archived
+      }));
+      setEmployees(mappedEmployees);
+    }
 
-    // 3. Initialize Dummy Attendance (Only generate if empty to avoid overwriting edits)
-    setAttendanceRecords(prev => {
-        if (prev.length > 0) return prev;
-        const generated: AttendanceRecord[] = [];
-        enrichedEmployees.forEach(emp => {
-           // Create attendance for the first 5 days of the current month
-           for(let i=1; i<=5; i++) {
-               const d = new Date(today.getFullYear(), today.getMonth(), i);
-               if(d.getDay() !== 0 && d.getDay() !== 6) { // skip weekends
-                   const dateStr = d.toISOString().split("T")[0];
-                   const isLate = i % 3 === 0; // Deterministic logic for dummy variety
-                   generated.push({
-                       id: `att-${emp.id}-${i}`,
-                       employee_id: emp.id,
-                       date: dateStr,
-                       status: isLate ? "late" : "present",
-                       time_in: isLate ? "09:30" : "08:00",
-                       time_out: "17:00",
-                       breaks: [{ id: `b-${emp.id}-${i}`, start: "12:00", end: "13:00" }]
-                   });
-               }
-           }
-        });
-        return generated;
-    });
+    if (attendanceRecords.length === 0) {
+      if (dummy.attendance && Array.isArray(dummy.attendance)) {
+         // Map generated attendance records nicely into the component's state
+         const mappedAttendance: AttendanceRecord[] = dummy.attendance.map((r: any) => ({
+             id: String(r.id),
+             employee_id: String(r.employee_id),
+             date: r.date,
+             status: r.status as AttendanceStatus,
+             time_in: r.time_in,
+             time_out: r.time_out,
+             breaks: r.breaks || []
+         }));
+         setAttendanceRecords(mappedAttendance);
+         
+         const years = Array.from(new Set(mappedAttendance.map((r) => new Date(r.date).getFullYear())));
+         if (!years.includes(new Date().getFullYear())) years.push(new Date().getFullYear());
+         setAvailableAttendanceYears(years.sort((a: number, b: number) => a - b));
+      } else {
+         setAvailableAttendanceYears([new Date().getFullYear()]);
+      }
+    }
 
     setLoading(false);
   }
 
   async function fetchAttendanceData() {
     setAttendanceLoading(true);
-    // Simulate short network delay, but data is already held in the local state
+    // Simulate network delay
     await new Promise(resolve => setTimeout(resolve, 300));
+    // Since we are operating purely locally, we retain the current attendanceRecords state 
+    // and rely on attendanceMap to filter what renders on the grid correctly.
     setAttendanceLoading(false);
   }
 
@@ -552,15 +609,14 @@ export function Scheduling() {
         ),
       );
     } else {
-      const newEvent: ScheduleEvent = {
-          ...payload,
-          id: Date.now().toString(),
-          archived: false
-      };
-      setEvents((prev) => [...prev, newEvent]);
+      setEvents((prev) => [...prev, { ...payload, id: generateId(), archived: false } as ScheduleEvent]);
     }
 
     resetEventForm();
+    
+    // Refresh available years
+    const year = new Date(payload.date).getFullYear();
+    setAvailableEventYears(prev => Array.from(new Set([...prev, year])).sort((a,b)=>a-b));
   };
 
   const handleEditEvent = (event: ScheduleEvent) => {
@@ -790,12 +846,7 @@ export function Scheduling() {
         ),
       );
     } else {
-      const newEmployee: Employee = {
-         ...payload,
-         id: Date.now().toString(),
-         archived: false,
-      };
-      setEmployees((prev) => [...prev, newEmployee]);
+      setEmployees((prev) => [...prev, { ...payload, id: generateId(), archived: false } as Employee]);
     }
 
     resetRosterForm();
@@ -1055,11 +1106,7 @@ export function Scheduling() {
 
   const removeAttendanceStatus = async (employeeId: string, date: string) => {
     setAttendanceLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 300));
-
-    setAttendanceRecords((prev) => 
-        prev.filter(r => !(r.employee_id === employeeId && r.date === date))
-    );
+    setAttendanceRecords(prev => prev.filter(r => !(r.employee_id === employeeId && r.date === date)));
     setAttendanceLoading(false);
   };
 
@@ -1072,32 +1119,36 @@ export function Scheduling() {
     breaks: BreakRecord[] | null
   ) => {
     setAttendanceLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 300));
     
+    // Clean up empty strings to null
     const cleanedTimeIn = timeIn === "" ? null : timeIn;
     const cleanedTimeOut = timeOut === "" ? null : timeOut;
+
     const breaksPayload = breaks && breaks.length > 0 ? breaks : null;
 
     setAttendanceRecords(prev => {
-        const existingIndex = prev.findIndex(r => r.employee_id === employeeId && r.date === date);
-        const payload: AttendanceRecord = {
-          id: existingIndex >= 0 ? prev[existingIndex].id : Date.now().toString(),
-          employee_id: employeeId,
-          date: date,
-          status: status,
-          time_in: cleanedTimeIn,
-          time_out: cleanedTimeOut,
-          breaks: breaksPayload || [],
-        };
+      const existingIndex = prev.findIndex(r => r.employee_id === employeeId && r.date === date);
+      const newRecord: AttendanceRecord = {
+        id: existingIndex >= 0 ? prev[existingIndex].id : generateId(),
+        employee_id: employeeId,
+        date: date,
+        status: status,
+        time_in: cleanedTimeIn,
+        time_out: cleanedTimeOut,
+        breaks: breaksPayload,
+      };
 
-        if (existingIndex >= 0) {
-          const copy = [...prev];
-          copy[existingIndex] = payload;
-          return copy;
-        } else {
-          return [...prev, payload];
-        }
+      if (existingIndex >= 0) {
+        const next = [...prev];
+        next[existingIndex] = newRecord;
+        return next;
+      }
+      return [...prev, newRecord];
     });
+
+    // Ensure year is tracked
+    const year = new Date(date).getFullYear();
+    setAvailableAttendanceYears(prev => Array.from(new Set([...prev, year])).sort((a,b)=>a-b));
 
     setAttendanceLoading(false);
   };
@@ -1358,12 +1409,60 @@ export function Scheduling() {
                             </Tooltip>
                           </TooltipProvider>
 
-                          <h2 className="text-sm font-semibold min-w-32 text-center whitespace-nowrap">
-                            {currentEventMonth.toLocaleDateString("en-US", {
-                              month: "long",
-                              year: "numeric",
-                            })}
-                          </h2>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button variant="ghost" className="text-sm font-semibold min-w-32 text-center whitespace-nowrap gap-2 hover:bg-muted h-9 px-2">
+                                {currentEventMonth.toLocaleDateString("en-US", {
+                                  month: "long",
+                                  year: "numeric",
+                                })}
+                                <Edit2 className="w-3 h-3 text-muted-foreground" />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-4" align="center">
+                              <div className="flex gap-2">
+                                <Select
+                                  value={currentEventMonth.getMonth().toString()}
+                                  onValueChange={(val) => {
+                                    const newDate = new Date(currentEventMonth);
+                                    newDate.setMonth(parseInt(val));
+                                    setCurrentEventMonth(newDate);
+                                  }}
+                                >
+                                  <SelectTrigger className="w-[120px]">
+                                    <SelectValue placeholder="Month" />
+                                  </SelectTrigger>
+                                  <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                                    {Array.from({length: 12}).map((_, i) => (
+                                      <SelectItem key={i} value={i.toString()}>
+                                        {new Date(2000, i, 1).toLocaleString('default', { month: 'long' })}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+
+                                <Select
+                                  value={currentEventMonth.getFullYear().toString()}
+                                  onValueChange={(val) => {
+                                    const newDate = new Date(currentEventMonth);
+                                    newDate.setFullYear(parseInt(val));
+                                    setCurrentEventMonth(newDate);
+                                  }}
+                                >
+                                  <SelectTrigger className="w-[100px]">
+                                    <SelectValue placeholder="Year" />
+                                  </SelectTrigger>
+                                  <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                                    {availableEventYears.map((year) => (
+                                      <SelectItem key={year} value={year.toString()}>
+                                        {year}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            </PopoverContent>
+                          </Popover>
 
                           <TooltipProvider>
                             <Tooltip>
@@ -2175,12 +2274,60 @@ export function Scheduling() {
                           </Tooltip>
                         </TooltipProvider>
 
-                        <h2 className="text-sm font-semibold min-w-32 text-center whitespace-nowrap">
-                          {currentMonth.toLocaleDateString("en-US", {
-                            month: "long",
-                            year: "numeric",
-                          })}
-                        </h2>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button variant="ghost" className="text-sm font-semibold min-w-32 text-center whitespace-nowrap gap-2 hover:bg-muted h-9 px-2">
+                              {currentMonth.toLocaleDateString("en-US", {
+                                month: "long",
+                                year: "numeric",
+                              })}
+                              <Edit2 className="w-3 h-3 text-muted-foreground" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-4" align="center">
+                            <div className="flex gap-2">
+                              <Select
+                                value={currentMonth.getMonth().toString()}
+                                onValueChange={(val) => {
+                                  const newDate = new Date(currentMonth);
+                                  newDate.setMonth(parseInt(val));
+                                  setCurrentMonth(newDate);
+                                }}
+                              >
+                                <SelectTrigger className="w-[120px]">
+                                  <SelectValue placeholder="Month" />
+                                </SelectTrigger>
+                                <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                                  {Array.from({length: 12}).map((_, i) => (
+                                    <SelectItem key={i} value={i.toString()}>
+                                      {new Date(2000, i, 1).toLocaleString('default', { month: 'long' })}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+
+                              <Select
+                                value={currentMonth.getFullYear().toString()}
+                                onValueChange={(val) => {
+                                  const newDate = new Date(currentMonth);
+                                  newDate.setFullYear(parseInt(val));
+                                  setCurrentMonth(newDate);
+                                }}
+                              >
+                                <SelectTrigger className="w-[100px]">
+                                  <SelectValue placeholder="Year" />
+                                </SelectTrigger>
+                                <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                                  {availableAttendanceYears.map((year) => (
+                                    <SelectItem key={year} value={year.toString()}>
+                                      {year}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
 
                         <TooltipProvider>
                           <Tooltip>
@@ -2430,6 +2577,7 @@ export function Scheduling() {
         )}
       </AnimatePresence>
       
+      {/* Attendance Status Selection Modal, Assignee Selection Modal, Roster Department Selection Modal, Confirmation Dialog, Event Form, Roster Form remain here ... */}
       <AnimatePresence>
         {activeAttendanceCell && (
           // ... (Existing Attendance Modal)
@@ -3000,7 +3148,7 @@ export function Scheduling() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {alertConfig.type === "delete"
-                ? "This action cannot be undone. This will permanently remove the record from the database."
+                ? "This action cannot be undone. This will permanently remove the record."
                 : alertConfig.type === "archive"
                   ? "This will move the record to the archived list. You can restore it later."
                   : "This will restore the record to the active list."}
@@ -3070,7 +3218,7 @@ export function Scheduling() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="col-span-1 md:col-span-2 flex flex-col gap-2">
                       <label className="text-sm font-medium">
                         Event Title
@@ -3091,17 +3239,30 @@ export function Scheduling() {
 
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">Date</label>
-                      <input
-                        type="date"
-                        value={eventFormData.date}
-                        onChange={(e) =>
-                          setEventFormData({
-                            ...eventFormData,
-                            date: e.target.value,
-                          })
-                        }
-                        className="px-4 py-2 border border-input rounded-lg bg-background"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={eventFormData.date}
+                          onChange={(e) =>
+                            setEventFormData({
+                              ...eventFormData,
+                              date: e.target.value,
+                            })
+                          }
+                          className="px-4 py-2 border border-input rounded-lg bg-background w-full pr-8"
+                        />
+                        {eventFormData.date && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEventFormData({ ...eventFormData, date: "" })
+                            }
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -3247,7 +3408,7 @@ export function Scheduling() {
                   )}
 
                   {/* Personal Information Section */}
-                  <div className="space-y-4 mt-4">
+                  <div className="space-y-4">
                     <div className="flex items-center gap-2 pb-2 border-b border-border/50">
                       <User className="w-5 h-5 text-primary" />
                       <h3 className="text-lg font-semibold text-foreground/80">
@@ -3332,23 +3493,34 @@ export function Scheduling() {
                       </h3>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="text-sm font-medium">
-                          Employee ID
-                        </label>
-                        <input
-                          type="text"
-                          value={rosterFormData.employee_id}
-                          onChange={(e) =>
-                            setRosterFormData({
-                              ...rosterFormData,
-                              employee_id: e.target.value,
-                            })
-                          }
-                          className="w-full px-4 py-2 border border-input rounded-lg bg-background"
-                          required
-                        />
-                      </div>
+                      <div className="flex flex-col gap-2 relative">
+  <label className="text-sm font-medium">
+    Employee ID<span className="text-red-600"> *</span>
+  </label>
+  <div className="relative">
+    <input
+      type="text"
+      value={rosterFormData.employee_id}
+      onChange={handleEmployeeIdChange}
+      className={`w-full px-4 py-2 border rounded-lg bg-background focus:outline-none focus:ring-2 ${
+        employeeIdWarning
+          ? "border-red-500 focus:ring-red-500"
+          : "border-input focus:ring-primary/20"
+      }`}
+      required
+    />
+    {employeeIdWarning && (
+      <div className="absolute right-3 top-2.5 text-red-500">
+        <AlertCircle className="w-5 h-5" />
+      </div>
+    )}
+  </div>
+  {employeeIdWarning && (
+    <span className="text-xs text-red-600 font-medium">
+      {employeeIdWarning}
+    </span>
+  )}
+</div>
 
                       <div className="flex flex-col gap-2 relative">
                         <label className="text-sm font-medium">
@@ -3424,34 +3596,66 @@ export function Scheduling() {
                         <label className="text-sm font-medium">
                           Start Date
                         </label>
-                        <input
-                          type="date"
-                          value={rosterFormData.start_date}
-                          onChange={(e) =>
-                            setRosterFormData({
-                              ...rosterFormData,
-                              start_date: e.target.value,
-                            })
-                          }
-                          className="w-full px-4 py-2 border border-input rounded-lg bg-background"
-                        />
+                        <div className="relative">
+                          <input
+                            type="date"
+                            value={rosterFormData.start_date}
+                            onChange={(e) =>
+                              setRosterFormData({
+                                ...rosterFormData,
+                                start_date: e.target.value,
+                              })
+                            }
+                            className="w-full px-4 py-2 border border-input rounded-lg bg-background pr-8"
+                          />
+                          {rosterFormData.start_date && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRosterFormData({
+                                  ...rosterFormData,
+                                  start_date: "",
+                                })
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div>
                         <label className="text-sm font-medium">
                           End Date
                         </label>
-                        <input
-                          type="date"
-                          value={rosterFormData.end_date}
-                          onChange={(e) =>
-                            setRosterFormData({
-                              ...rosterFormData,
-                              end_date: e.target.value,
-                            })
-                          }
-                          className="w-full px-4 py-2 border border-input rounded-lg bg-background"
-                        />
+                        <div className="relative">
+                          <input
+                            type="date"
+                            value={rosterFormData.end_date}
+                            onChange={(e) =>
+                              setRosterFormData({
+                                ...rosterFormData,
+                                end_date: e.target.value,
+                              })
+                            }
+                            className="w-full px-4 py-2 border border-input rounded-lg bg-background pr-8"
+                          />
+                          {rosterFormData.end_date && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRosterFormData({
+                                  ...rosterFormData,
+                                  end_date: "",
+                                })
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div>
@@ -3533,11 +3737,9 @@ export function Scheduling() {
                   </div>
                 </CardContent>
                 <div className="p-4 border-t flex items-center justify-start gap-3 bg-card pb-0">
-                  <Button onClick={handleRosterSubmit}>
-                    {editingRosterId
-                      ? "Update Employee"
-                      : "Create Employee"}
-                  </Button>
+                  <Button onClick={handleRosterSubmit} disabled={!!employeeIdWarning}>
+  {editingRosterId ? "Update Employee" : "Create Employee"}
+</Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -3556,7 +3758,7 @@ export function Scheduling() {
   );
 }
 
-// ... (Existing AttendanceReportModal implementation remains identical)
+// The updated AttendanceReportModal component
 export function AttendanceReportModal({
   isOpen,
   onClose,
@@ -3576,6 +3778,35 @@ export function AttendanceReportModal({
   });
 
   const [isDownloading, setIsDownloading] = useState(false);
+  const [companyInfo, setCompanyInfo] = useState({
+    company_name: "",
+    address: "",
+    proprietor: "",
+    tin: "",
+    phone: "",
+    email: "",
+    logo_url: "",
+    show_company_name_pdf: true,
+    show_address_pdf: true,
+    show_proprietor_pdf: true,
+    show_tin_pdf: true,
+    show_phone_pdf: true,
+    show_email_pdf: true,
+    show_logo_pdf: true,
+  });
+
+  useEffect(() => {
+    async function fetchCompanySettings() {
+      if (!isOpen) return;
+      
+      // Fetch settings dynamically from dummyData generator
+      const dummyData = generateDummyData();
+      if (dummyData.companyInfo) {
+        setCompanyInfo(dummyData.companyInfo);
+      }
+    }
+    fetchCompanySettings();
+  }, [isOpen]);
 
   // Helper to safely format Date to YYYY-MM-DD
   const toLocalYMD = (d: Date) => {
@@ -3690,7 +3921,7 @@ export function AttendanceReportModal({
   }, [employees, attendanceRecords, dateRange]);
 
   // --- PDF DOWNLOAD HANDLER ---
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     const element = document.getElementById("attendance-report-content");
     if (!element) return;
 
@@ -3700,7 +3931,33 @@ export function AttendanceReportModal({
     const dateStr = dateRangeText.replace(/ /g, "_").replace(/,/g, "");
     const filename = `Attendance_Report_${dateStr}.pdf`;
 
-    const printContents = element.innerHTML;
+    // Convert logo img src to base64 so it renders inside the iframe
+    const cloneEl = element.cloneNode(true) as HTMLElement;
+    const imgs = cloneEl.querySelectorAll("img");
+    await Promise.all(
+      Array.from(imgs).map(
+        (img) =>
+          new Promise<void>((resolve) => {
+            if (!img.src) return resolve();
+            const canvas = document.createElement("canvas");
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.onload = () => {
+              canvas.width = image.naturalWidth;
+              canvas.height = image.naturalHeight;
+              canvas.getContext("2d")?.drawImage(image, 0, 0);
+              try {
+                img.src = canvas.toDataURL("image/png");
+              } catch {}
+              resolve();
+            };
+            image.onerror = () => resolve();
+            image.src = img.src;
+          }),
+      ),
+    );
+
+    const printContents = cloneEl.innerHTML;
     const iframe = document.createElement("iframe");
     iframe.style.position = "absolute";
     iframe.style.width = "0px";
@@ -3754,46 +4011,60 @@ export function AttendanceReportModal({
     }
   };
 
+  const ATTENDANCE_PRINT_STYLE_ID = "attendance-print-styles";
+  const ensureAttendancePrintStyles = () => {
+    if (typeof document === "undefined") return;
+    if (document.getElementById(ATTENDANCE_PRINT_STYLE_ID)) return;
+    const s = document.createElement("style");
+    s.id = ATTENDANCE_PRINT_STYLE_ID;
+    s.textContent = `
+      @media print {
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #fff !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        body > * { display: none !important; }
+        #__attendance_print_clone__ {
+          display: block !important;
+          position: static !important;
+          width: 210mm !important;
+          min-height: 297mm !important;
+          margin: 0 auto !important;
+          box-shadow: none !important;
+          background: #fff !important;
+          padding: 20mm 18mm !important;
+          box-sizing: border-box !important;
+        }
+        #__attendance_print_clone__ .print-grey-row {
+          background-color: #f3f4f6 !important;
+        }
+        #__attendance_print_clone__ .layout-table,
+        #__attendance_print_clone__ .layout-table td { border: none !important; }
+        @page { size: A4 portrait; margin: 0; }
+      }
+    `;
+    document.head.appendChild(s);
+  };
+
   const handlePrint = (elementId: string) => {
-    const printContent = document.getElementById(elementId);
-    if (!printContent) return;
-
-    const windowUrl = "about:blank";
-    const uniqueName = new Date().getTime();
-    const windowName = "Print" + uniqueName;
-    const printWindow = window.open(
-      windowUrl,
-      windowName,
-      "left=50000,top=50000,width=0,height=0"
-    );
-
-    if (printWindow) {
-      printWindow.document.write(`
-        <html>
-          <head>
-            <title>Print Report</title>
-            <style>
-              body { font-family: sans-serif; -webkit-print-color-adjust: exact; }
-              table { width: 100%; border-collapse: collapse; }
-              th, td { border: 1px solid #000; padding: 4px; }
-              /* Special override for layout table to remove borders */
-              .layout-table, .layout-table td { border: none !important; }
-              .print-grey-row { background-color: #f3f4f6 !important; }
-              @page { size: A4; margin: 0; }
-            </style>
-          </head>
-          <body>
-            ${printContent.innerHTML}
-          </body>
-        </html>
-      `);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 250);
-    }
+    ensureAttendancePrintStyles();
+    const src = document.getElementById(elementId);
+    if (!src) return;
+    const clone = src.cloneNode(true) as HTMLElement;
+    clone.id = "__attendance_print_clone__";
+    document.body.appendChild(clone);
+    requestAnimationFrame(() => {
+      window.print();
+      const done = () => {
+        clone.remove();
+        window.removeEventListener("afterprint", done);
+      };
+      window.addEventListener("afterprint", done);
+      setTimeout(() => clone.remove(), 2000);
+    });
   };
 
   const VISIBLE_ROWS = 15;
@@ -3863,6 +4134,7 @@ export function AttendanceReportModal({
                     </Popover>
                   </div>
 
+                  {/* Print Button */}
                   <Button
                     variant="outline"
                     size="sm"
@@ -3872,8 +4144,9 @@ export function AttendanceReportModal({
                     <Printer className="w-4 h-4" /> Print PDF
                   </Button>
 
+                  {/* Updated Download Button to match Print style */}
                   <Button
-                    variant="default"
+                    variant="outline"
                     size="sm"
                     className="gap-2"
                     onClick={handleDownloadPdf}
@@ -3906,6 +4179,15 @@ export function AttendanceReportModal({
                 }}
               >
                 {/* --- HEADER: TABLE LAYOUT --- */}
+                {companyInfo.show_logo_pdf && companyInfo.logo_url && (
+                  <div style={{ marginTop: "-10mm", marginBottom: "4px" }}>
+                    <img
+                      src={companyInfo.logo_url}
+                      alt="Company Logo"
+                      style={{ maxHeight: "70px", objectFit: "contain" }}
+                    />
+                  </div>
+                )}
                 <table
                   className="layout-table"
                   style={{
@@ -3920,7 +4202,7 @@ export function AttendanceReportModal({
                       {/* Left Side: Company Info */}
                       <td
                         style={{
-                          width: "55%",
+                          width: "65%",
                           verticalAlign: "top",
                           textAlign: "left",
                           border: "none",
@@ -3934,7 +4216,7 @@ export function AttendanceReportModal({
                             marginBottom: "4px",
                           }}
                         >
-                          CrownFoods Food Products Manufacturing
+                          {companyInfo.company_name}
                         </h1>
                         <p
                           className="italic"
@@ -3944,8 +4226,7 @@ export function AttendanceReportModal({
                             color: "#333",
                           }}
                         >
-                          Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay,
-                          Rizal, 1920
+                          {companyInfo.address}
                         </p>
                         <p
                           className="italic"
@@ -3955,7 +4236,7 @@ export function AttendanceReportModal({
                             color: "#333",
                           }}
                         >
-                          REX R. Landa - Prop
+                          {companyInfo.proprietor}
                         </p>
                         <p
                           className="italic"
@@ -3965,8 +4246,32 @@ export function AttendanceReportModal({
                             color: "#333",
                           }}
                         >
-                          VAT Reg TIN 121-212-536-00000
+                          {companyInfo.tin}
                         </p>
+                        {companyInfo.show_phone_pdf && companyInfo.phone && (
+                          <p
+                            className="italic"
+                            style={{
+                              fontSize: "11px",
+                              lineHeight: "1.5",
+                              color: "#333",
+                            }}
+                          >
+                            {companyInfo.phone}
+                          </p>
+                        )}
+                        {companyInfo.show_email_pdf && companyInfo.email && (
+                          <p
+                            className="italic"
+                            style={{
+                              fontSize: "11px",
+                              lineHeight: "1.5",
+                              color: "#333",
+                            }}
+                          >
+                            {companyInfo.email}
+                          </p>
+                        )}
                       </td>
 
                       {/* Right Side: Title & Period Info */}
@@ -3980,7 +4285,7 @@ export function AttendanceReportModal({
                       >
                         <h2
                           style={{
-                            fontSize: "28px",
+                            fontSize: "27px",
                             fontWeight: 400,
                             lineHeight: "1.1",
                             marginBottom: "15px",
@@ -4044,7 +4349,7 @@ export function AttendanceReportModal({
                                   border: "none",
                                 }}
                               >
-                                {new Date().toLocaleDateString()}
+                                {format(new Date(), "MMM dd, yyyy")}
                               </td>
                             </tr>
                             

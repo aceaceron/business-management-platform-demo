@@ -1,7 +1,5 @@
 import { useState, useEffect, useMemo, Fragment } from "react";
-// Import dummy data generator instead of supabase
 import { generateDummyData } from "@/lib/dummyData";
-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -295,37 +293,50 @@ export function Inventory() {
   async function fetchData() {
     setLoading(true);
 
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 600));
-    
-    const dummy = generateDummyData();
+    const dummyData = generateDummyData();
 
-    // Map dummy inventory (products) and add missing fields for the interface
-    const productData = dummy.inventory.map(item => ({
-      ...item,
-      id: String(item.id),
+    // Map the dummy inventory data
+    const mappedProducts: InventoryItem[] = dummyData.inventory.map((item: any) => ({
+      id: item.id.toString(),
+      name: item.name,
       sku: `SKU-${item.id}`,
-      unit: 'pcs',
-      category: 'General',
+      quantity: item.quantity,
+      min_stock: item.min_stock,
+      price: item.price,
+      unit: "pcs",
+      category: "General",
+      archived: item.archived || false,
     }));
-    
-    // Mock Materials (since they are not in dummyData.ts)
-    const materialData: MaterialItem[] = [
-        { id: "m1", name: "Roasted Coffee Beans", sku: "MAT-001", quantity: 50, min_stock: 20, cost: 400, unit: "kg", category: "Raw Materials", supplier: "Global Beans Co.", expiry_date: "2026-12-31", archived: false },
-        { id: "m2", name: "Whole Milk", sku: "MAT-002", quantity: 10, min_stock: 15, cost: 85, unit: "L", category: "Dairy", supplier: "Local Dairy Farms", expiry_date: "2026-03-15", archived: false },
-        { id: "m3", name: "Caramel Syrup", sku: "MAT-003", quantity: 24, min_stock: 12, cost: 250, unit: "bottle", category: "Syrups", supplier: "Sweet Treats Inc.", expiry_date: "2027-01-01", archived: false },
-    ];
+    setItems(mappedProducts);
 
-    // Mock Suppliers (since they are not in dummyData.ts)
-    const supplierData: SupplierItem[] = [
-        { id: "s1", name: "Global Beans Co.", contact_person: "Juan Dela Cruz", email: "juan@globalbeans.com", phone: "0917-123-4567", address: "Makati, Metro Manila", category: "Raw Materials", archived: false },
-        { id: "s2", name: "Local Dairy Farms", contact_person: "Maria Santos", email: "maria@localdairy.com", phone: "0918-987-6543", address: "Laguna, PH", category: "Dairy", archived: false },
-        { id: "s3", name: "Sweet Treats Inc.", contact_person: "Pedro Penduko", email: "pedro@sweettreats.com", phone: "0919-555-8888", address: "Quezon City, Metro Manila", category: "Syrups", archived: false },
-    ];
+    // Map the dummy material data
+    const mappedMaterials: MaterialItem[] = (dummyData.materials || []).map((item: any) => ({
+      id: item.id.toString(),
+      name: item.name,
+      sku: `MAT-${item.id}`,
+      quantity: item.quantity,
+      min_stock: item.min_stock,
+      cost: item.cost,
+      unit: item.unit || "pcs",
+      category: item.category || "General",
+      supplier: item.supplier || "",
+      expiry_date: item.expiry_date || null,
+      archived: item.archived || false,
+    }));
+    setMaterials(mappedMaterials);
 
-    setItems(productData);
-    setMaterials(materialData);
-    setSuppliers(supplierData);
+    // Map the dummy supplier data
+    const mappedSuppliers: SupplierItem[] = (dummyData.suppliers || []).map((item: any) => ({
+      id: item.id.toString(),
+      name: item.name,
+      contact_person: item.contact_person || "",
+      email: item.email || "",
+      phone: item.phone || "",
+      address: item.address || "",
+      category: item.category || "General",
+      archived: item.archived || false,
+    }));
+    setSuppliers(mappedSuppliers);
 
     setLoading(false);
   }
@@ -510,17 +521,16 @@ export function Inventory() {
 
     if (type === "delete") {
       setState((prev: any) =>
-          prev.filter((item: any) => !ids.includes(item.id)),
+        prev.filter((item: any) => !ids.includes(item.id)),
       );
     } else {
       const archived = type === "archive";
       setState((prev: any) =>
-          prev.map((item: any) =>
-            ids.includes(item.id) ? { ...item, archived } : item,
-          ),
+        prev.map((item: any) =>
+          ids.includes(item.id) ? { ...item, archived } : item,
+        ),
       );
     }
-    
     setAlertConfig({ isOpen: false, ids: [], type: null });
     setSelectedIds([]);
   };
@@ -559,12 +569,17 @@ export function Inventory() {
 
     if (editingProductId) {
       setItems((prev) =>
-          prev.map((i) =>
-            i.id === editingProductId ? { ...i, ...payload } : i,
-          ),
+        prev.map((i) =>
+          i.id === editingProductId ? { ...i, ...payload } : i,
+        ),
       );
     } else {
-      setItems((prev) => [{ id: Date.now().toString(), ...payload, archived: false }, ...prev]);
+      const newItem: InventoryItem = {
+        ...payload,
+        id: Date.now().toString(),
+        archived: false,
+      };
+      setItems((prev) => [newItem, ...prev]);
     }
     resetProductForm();
   };
@@ -611,12 +626,17 @@ export function Inventory() {
 
     if (editingMaterialId) {
       setMaterials((prev) =>
-          prev.map((m) =>
-            m.id === editingMaterialId ? { ...m, ...updatePayload } : m,
-          ),
+        prev.map((m) =>
+          m.id === editingMaterialId ? { ...m, ...updatePayload } : m,
+        ),
       );
     } else {
-      setMaterials((prev) => [{ id: Date.now().toString(), ...payload, archived: false }, ...prev]);
+      const newItem: MaterialItem = {
+        ...payload,
+        id: Date.now().toString(),
+        archived: false,
+      };
+      setMaterials((prev) => [newItem, ...prev]);
     }
     resetMaterialForm();
   };
@@ -676,10 +696,15 @@ export function Inventory() {
 
     if (editingSupplierId) {
       setSuppliers((prev) =>
-          prev.map((s) => (s.id === editingSupplierId ? { ...s, ...payload } : s)),
+        prev.map((s) => (s.id === editingSupplierId ? { ...s, ...payload } : s)),
       );
     } else {
-      setSuppliers((prev) => [{ id: Date.now().toString(), ...payload, archived: false }, ...prev]);
+      const newItem: SupplierItem = {
+        ...payload,
+        id: Date.now().toString(),
+        archived: false,
+      };
+      setSuppliers((prev) => [newItem, ...prev]);
     }
     resetSupplierForm();
   };
@@ -1912,7 +1937,17 @@ export function Inventory() {
                                   </TableCell>
                                   <TableCell className="py-1 px-2 text-left whitespace-nowrap">
                                     <div className="flex items-center gap-2">
-                                      <span>{item.expiry_date || "-"}</span>
+                                      <span>
+                                        {item.expiry_date
+                                          ? (() => {
+                                              const d = new Date(item.expiry_date);
+                                              const day = d.getDate().toString().padStart(2, "0");
+                                              const month = d.toLocaleString("en-US", { month: "short" });
+                                              const year = d.getFullYear();
+                                              return `${day} ${month} ${year}`;
+                                            })()
+                                          : "-"}
+                                      </span>
                                       {(() => {
                                         if (!item.expiry_date) return null;
                                         const expiryDate = new Date(
@@ -2284,7 +2319,7 @@ export function Inventory() {
                                 {/* ADDED whitespace-nowrap. REMOVED truncate and max-w-37.5. */}
                                 <TableCell className="py-1 px-2 whitespace-nowrap">
                                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <MapPin className="w-3 h-3 flex-shrink-0" />
+                                    <MapPin className="w-3 h-3 shrink-0" />
                                     <span>{item.address}</span>
                                   </div>
                                 </TableCell>
@@ -2663,17 +2698,33 @@ export function Inventory() {
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium">Expiry Date</label>
-                      <input
-                        type="date"
-                        value={materialFormData.expiry_date}
-                        onChange={(e) =>
-                          setMaterialFormData({
-                            ...materialFormData,
-                            expiry_date: e.target.value,
-                          })
-                        }
-                        className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
+                      <div className="relative">
+                        <input
+                          type="date"
+                          value={materialFormData.expiry_date}
+                          onChange={(e) =>
+                            setMaterialFormData({
+                              ...materialFormData,
+                              expiry_date: e.target.value,
+                            })
+                          }
+                          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 w-full pr-8"
+                        />
+                        {materialFormData.expiry_date && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMaterialFormData({
+                                ...materialFormData,
+                                expiry_date: "",
+                              })
+                            }
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-col gap-2 relative">
                       <label className="text-sm font-medium">Category</label>
@@ -2917,7 +2968,7 @@ export function Inventory() {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="fixed inset-0 bg-black/20 z-[60] backdrop-blur-sm"
+              className="fixed inset-0 bg-black/20 z-60 backdrop-blur-sm"
               onClick={() => setIsCategorySelectorOpen(false)}
             />
             <motion.div
@@ -2925,7 +2976,7 @@ export function Inventory() {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="fixed left-1/2 top-1/2 w-100 max-w-[90vw] z-[70] bg-background border rounded-xl shadow-2xl flex flex-col max-h-125"
+              className="fixed left-1/2 top-1/2 w-100 max-w-[90vw] z-70 bg-background border rounded-xl shadow-2xl flex flex-col max-h-125"
             >
               {/* Header */}
               <div className="p-3 border-b flex items-center justify-between">
@@ -3074,7 +3125,7 @@ export function Inventory() {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="fixed inset-0 bg-black/20 z-[60] backdrop-blur-sm"
+              className="fixed inset-0 bg-black/20 z-60 backdrop-blur-sm"
               onClick={() => setIsSupplierSelectorOpen(false)}
             />
             <motion.div
@@ -3082,7 +3133,7 @@ export function Inventory() {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="fixed left-1/2 top-1/2 w-100 max-w-[90vw] z-[70] bg-background border rounded-xl shadow-2xl flex flex-col max-h-125"
+              className="fixed left-1/2 top-1/2 w-100 max-w-[90vw] z-70 bg-background border rounded-xl shadow-2xl flex flex-col max-h-125"
             >
               <div className="p-3 border-b flex items-center justify-between">
                 <h3 className="font-semibold text-sm">Select Supplier</h3>

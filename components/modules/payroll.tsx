@@ -1,9 +1,6 @@
 "use client";
 
 import { useState, useEffect, useMemo, Fragment } from "react";
-// Import dummy data generator instead of supabase
-import { generateDummyData } from "@/lib/dummyData";
-
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,19 +16,13 @@ import {
   ArrowDown,
   Search,
   RefreshCw,
-  Users,
   History,
   Calculator,
-  Building2,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
   Trash2,
-  Archive,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  ArrowRight,
+  Download,
 } from "lucide-react";
 import {
   Table,
@@ -76,13 +67,12 @@ import {
   format,
   addDays,
   endOfMonth,
-  isBefore,
-  isAfter,
-  startOfMonth,
   getDate,
+  startOfMonth,
 } from "date-fns";
-import { DateRange, Day, DayProps } from "react-day-picker";
+import { Day, DayProps } from "react-day-picker";
 import { cn } from "@/lib/utils";
+import { generateDummyData } from "@/lib/dummyData";
 
 // --- Animation Variants ---
 const containerVariants: Variants = {
@@ -273,6 +263,12 @@ function ViewPayslipModal({
   employee: Employee | null;
   onClose: () => void;
 }) {
+  // Fetch company info from dummy data on mount
+  const [companyInfo] = useState(() => {
+    const dummy = generateDummyData();
+    return dummy.companyInfo;
+  });
+
   if (!record) return null;
 
   const formatDateLong = (d: string) =>
@@ -291,7 +287,7 @@ function ViewPayslipModal({
     });
 
   const dailyRate = record.base_salary_per_hour * 8;
-  const regularHours = record.regular_pay / record.base_salary_per_hour;
+  const regularHours = record.regular_pay / record.base_salary_per_hour || 0;
   const regularDays = regularHours / 8;
 
   let earningsList: EarningItem[] = [];
@@ -362,6 +358,93 @@ function ViewPayslipModal({
     return rowIndex % 2 === 0 ? "bg-gray-200 print-grey-row" : "";
   };
 
+  const handleDownloadPDF = async () => {
+    const element = document.getElementById("payslip-modal-content");
+    if (!element || !record) return;
+
+    const sanitizeFileName = (str: string): string =>
+      (str || "")
+        .replace(/[/\\?%*:|"<>]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const employeeName = record.employee_name || "Employee";
+    const payslipId = record.payslip_id || record.id.slice(0, 8).toUpperCase();
+    const finalFileName = `${sanitizeFileName(payslipId)}-${sanitizeFileName(employeeName)}-Payslip`;
+
+    const cloneEl = element.cloneNode(true) as HTMLElement;
+    const printContents = cloneEl.innerHTML;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "absolute";
+    iframe.style.width = "210mm";
+    iframe.style.height = "0px";
+    iframe.style.border = "none";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(`
+        <html>
+          <head>
+            <title>${finalFileName}</title>
+            <script src="https://cdn.tailwindcss.com"></script>
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+            <style>
+              body {
+                margin: 0;
+                padding: 0;
+                background: #ffffff;
+              }
+              @page {
+                size: A4 portrait;
+                margin: 0;
+              }
+              #payslip-modal-content {
+                width: 210mm;
+                height: 296mm !important;
+                min-height: 296mm !important;
+                overflow: hidden !important;
+                padding: 20mm 18mm !important;
+                box-sizing: border-box !important;
+                background: #ffffff !important;
+              }
+              .print-grey-row {
+                background-color: #e5e7eb !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
+            </style>
+          </head>
+          <body>
+            <div id="payslip-modal-content">
+               ${printContents}
+            </div>
+            <script>
+              window.onload = function() {
+                const element = document.getElementById('payslip-modal-content');
+                const opt = {
+                  margin: 0,
+                  filename: '${finalFileName}.pdf',
+                  image: { type: 'jpeg', quality: 0.98 },
+                  html2canvas: { scale: 2, scrollY: 0, windowWidth: 794, windowHeight: 1120 },
+                  jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+                html2pdf().set(opt).from(element).save();
+              };
+            </script>
+          </body>
+        </html>
+      `);
+      doc.close();
+
+      setTimeout(() => {
+        document.body.removeChild(iframe);
+      }, 8000);
+    }
+  };
+
   return (
     <AnimatePresence>
       <motion.div
@@ -370,7 +453,7 @@ function ViewPayslipModal({
         initial="hidden"
         animate="visible"
         exit="exit"
-        className="fixed inset-0 bg-black/60 z-50 backdrop-blur-sm"
+        className="fixed inset-0 bg-black/60 z-[70] backdrop-blur-sm"
         onClick={onClose}
       />
       <motion.div
@@ -379,7 +462,7 @@ function ViewPayslipModal({
         initial="hidden"
         animate="visible"
         exit="exit"
-        className="fixed inset-0 z-50 flex flex-col items-center justify-start overflow-y-auto py-4 md:py-8"
+        className="fixed inset-0 z-[70] flex flex-col items-center justify-start overflow-y-auto py-4 md:py-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-[210mm] max-w-full bg-background border border-border rounded-lg shadow-lg mb-4 p-3 flex items-center justify-between shrink-0">
@@ -394,6 +477,14 @@ function ViewPayslipModal({
               onClick={() => handlePrint("payslip-modal-content")}
             >
               <Printer className="w-4 h-4" /> Print PDF
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={handleDownloadPDF}
+            >
+              <Download className="w-4 h-4" /> Download PDF
             </Button>
             <Button variant="ghost" size="icon" onClick={onClose}>
               <X className="w-5 h-5" />
@@ -412,24 +503,42 @@ function ViewPayslipModal({
           }}
         >
           {/* HEADER */}
-          <div className="flex justify-between items-start mb-6">
+          <div style={{ marginBottom: "1.5rem" }}>
+          <div className="flex justify-between items-start">
             <div style={{ width: "65%" }}>
-              <h1 className="font-bold text-[22px] leading-tight mb-1">
-                CrownFoods Food Products Manufacturing
+              <h1
+                className="font-bold"
+                style={{
+                  fontSize: "19px",
+                  lineHeight: "1.2",
+                  marginBottom: "4px",
+                }}
+              >
+                {companyInfo.company_name}
               </h1>
               <p className="italic text-[11px] text-gray-800 leading-snug">
-                Blk 8 Lot 13 Roseville Subd. Brgy. San Juan, Taytay, Rizal, 1920
+                {companyInfo.address}
               </p>
               <p className="italic text-[11px] text-gray-800 leading-snug">
-                REX R. Landa - Prop
+                {companyInfo.proprietor}
               </p>
               <p className="italic text-[11px] text-gray-800 leading-snug">
-                VAT Reg TIN 121-212-536-00000
+                {companyInfo.tin}
               </p>
+              {companyInfo.show_phone_pdf && companyInfo.phone && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.phone}
+                </p>
+              )}
+              {companyInfo.show_email_pdf && companyInfo.email && (
+                <p className="italic text-[11px] text-gray-800 leading-snug">
+                  {companyInfo.email}
+                </p>
+              )}
             </div>
 
-            <div className="text-right" style={{ width: "35%" }}>
-              <h2 className="text-[38px] font-normal leading-none mb-4">
+            <div className="text-left" style={{ width: "23%" }}>
+              <h2 className="text-[38px] font-normal leading-none mb-4 text-right">
                 Payslip
               </h2>
               <div className="text-[13px] leading-snug">
@@ -441,6 +550,7 @@ function ViewPayslipModal({
                 {record.payslip_id || record.id.slice(0, 8).toUpperCase()}
               </div>
             </div>
+          </div>
           </div>
 
           <div className="mb-8 text-[13px] leading-relaxed">
@@ -706,8 +816,10 @@ export function Payroll() {
   const [historySearchTerm, setHistorySearchTerm] = useState("");
 
   const [historyViewDate, setHistoryViewDate] = useState<Date>(new Date());
+  const [availableHistoryYears, setAvailableHistoryYears] = useState<number[]>([new Date().getFullYear()]);
 
   const [showPayrollForm, setShowPayrollForm] = useState(false);
+  const [showConfirmSubmitModal, setShowConfirmSubmitModal] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -776,92 +888,76 @@ export function Payroll() {
     setSelectedIds([]);
   }, [activeTab]);
 
-  const initializeData = async () => {
+  const fetchData = async () => {
     setLoading(true);
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 600));
-
+    
+    // Using dummyData instead of Supabase
     const dummy = generateDummyData();
-
-    // Map Employees
-    const enrichedEmployees: Employee[] = dummy.employees.map((emp, i) => ({
-      id: String(emp.id),
-      employee_id: `EMP-00${i + 1}`,
+    
+    const mappedEmployees: Employee[] = dummy.employees.map(emp => ({
+      id: emp.id.toString(),
+      employee_id: `EMP-${emp.id.toString().padStart(3, '0')}`,
       full_name: emp.name,
-      position: i === 0 ? "Manager" : "Staff",
-      department: i % 2 === 0 ? "Operations" : "Sales",
-      salary: 800 + i * 150, // Base daily salary
+      position: emp.shift === 'morning' ? 'Barista' : 'Manager',
+      department: 'Operations',
+      salary: 500,
       status: emp.status as any,
-      start_date: emp.start_date
-    }));
+      start_date: emp.start_date,
+    })).filter(e => e.status === 'active');
 
-    // Map Payroll Records
-    const enrichedPayroll: PayrollRecord[] = dummy.payroll.map((pay, i) => {
-      // Pick a random employee if lengths don't match, or just map linearly
-      const emp = enrichedEmployees[i % enrichedEmployees.length];
-      const baseHourly = emp.salary / 8;
-      
-      return {
-        id: String(pay.id),
-        payslip_id: `PR26-000${i + 1}`,
-        employee_id: emp.id,
-        employee_name: emp.full_name,
-        period_start: "2026-01-01",
-        period_end: "2026-01-15",
-        net_pay: pay.net_pay,
-        gross_pay: pay.net_pay + 500, // Dummy calculation
-        regular_pay: pay.net_pay,
-        overtime_pay: 0,
-        hours_worked: 88,
-        payment_date: pay.payment_date,
-        status: pay.status,
-        deductions: [],
-        base_salary_per_hour: baseHourly,
-        overtime_salary_per_hour: baseHourly * 1.25,
-        required_hours: 88,
-        created_at: new Date().toISOString(),
-        position: emp.position,
-        department: emp.department
-      };
-    });
+    const payData: PayrollRecord[] = dummy.payroll.map((pay, idx) => ({
+      id: pay.id.toString(),
+      payslip_id: `PR23-000${pay.id}`,
+      employee_id: mappedEmployees[idx % mappedEmployees.length]?.id || '1',
+      employee_name: mappedEmployees[idx % mappedEmployees.length]?.full_name || 'Employee',
+      period_start: new Date(new Date(pay.payment_date).getFullYear(), new Date(pay.payment_date).getMonth() - 1, 1).toISOString().split('T')[0],
+      period_end: new Date(new Date(pay.payment_date).getFullYear(), new Date(pay.payment_date).getMonth() - 1, 15).toISOString().split('T')[0],
+      net_pay: pay.net_pay,
+      gross_pay: pay.net_pay + 1000,
+      regular_pay: pay.net_pay + 1000,
+      overtime_pay: 0,
+      hours_worked: 80,
+      payment_date: pay.payment_date,
+      status: pay.status,
+      deductions: [],
+      earnings_breakdown: [],
+      base_salary_per_hour: 62.5,
+      overtime_salary_per_hour: 62.5,
+      required_hours: 80,
+      created_at: new Date().toISOString(),
+    })).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-    setAllPayrollRecords(enrichedPayroll);
-    setEmployees(enrichedEmployees);
+    const historyMap: Record<string, PayrollRecord> = {};
+    if (payData) {
+      setAllPayrollRecords(payData);
+      payData.forEach((p) => {
+        if (!historyMap[p.employee_id]) historyMap[p.employee_id] = p;
+      });
+
+      const paidRecords = payData.filter((p) => p.status === "paid" && p.payment_date);
+      const years = Array.from(new Set(paidRecords.map((p) => new Date(p.payment_date!).getFullYear())));
+      if (!years.includes(new Date().getFullYear())) years.push(new Date().getFullYear());
+      setAvailableHistoryYears(years.sort((a, b) => a - b));
+    }
+    setPayrollHistory(historyMap);
+
+    if (mappedEmployees) {
+      setEmployees(
+        mappedEmployees.map((emp) => ({
+          ...emp,
+          salary: emp.salary || 0,
+          latest_payroll_date: historyMap[emp.id]?.created_at,
+          latest_payroll_status: historyMap[emp.id]?.status || "unpaid",
+        })),
+      );
+    }
     setLoading(false);
   };
 
   useEffect(() => {
-    initializeData();
+    fetchData();
   }, []);
 
-  // Update payrollHistory map whenever allPayrollRecords changes
-  useEffect(() => {
-    const historyMap: Record<string, PayrollRecord> = {};
-    const sorted = [...allPayrollRecords].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-    sorted.forEach(p => {
-      if (!historyMap[p.employee_id]) historyMap[p.employee_id] = p;
-    });
-    setPayrollHistory(historyMap);
-
-    setEmployees(prevEmps => 
-      prevEmps.map(emp => ({
-        ...emp,
-        latest_payroll_date: historyMap[emp.id]?.created_at,
-        latest_payroll_status: historyMap[emp.id]?.status || "unpaid"
-      }))
-    );
-  }, [allPayrollRecords]);
-
-  // --- Derived State: Lock Configuration if Paid ---
-  const isLocked = useMemo(() => {
-    if (!payrollFormData.id) return false;
-    const record = allPayrollRecords.find((p) => p.id === payrollFormData.id);
-    return record?.status === "paid";
-  }, [payrollFormData.id, allPayrollRecords]);
-
-  // --- Selection Logic ---
   const handleSelect = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
@@ -884,6 +980,12 @@ export function Payroll() {
 
     if (type === "delete") {
       setAllPayrollRecords((prev) => prev.filter((p) => !ids.includes(p.id)));
+      // Re-evaluate history
+      const newHistory: Record<string, PayrollRecord> = {};
+      allPayrollRecords.filter((p) => !ids.includes(p.id)).forEach((p) => {
+          if (!newHistory[p.employee_id]) newHistory[p.employee_id] = p;
+      });
+      setPayrollHistory(newHistory);
     }
 
     setAlertConfig({ isOpen: false, ids: [], type: null });
@@ -969,6 +1071,10 @@ export function Payroll() {
         p.id === payrollId ? { ...p, status: "paid", payment_date: now } : p,
       ),
     );
+    setPayrollHistory((prev) => ({
+      ...prev,
+      [empId]: { ...prev[empId], status: "paid", payment_date: now },
+    }));
   };
 
   const markAsUnpaid = async (payrollId: string, empId: string) => {
@@ -977,23 +1083,10 @@ export function Payroll() {
         p.id === payrollId ? { ...p, status: "unpaid", payment_date: null } : p,
       ),
     );
-  };
-
-  const handleConfirmPayment = async () => {
-    const { recordId, empId, type } = paymentConfirmation;
-    if (recordId && empId && type) {
-      if (type === "pay") {
-        await markAsPaid(recordId, empId);
-      } else if (type === "unpay") {
-        await markAsUnpaid(recordId, empId);
-      }
-    }
-    setPaymentConfirmation({
-      isOpen: false,
-      recordId: null,
-      empId: null,
-      type: null,
-    });
+    setPayrollHistory((prev) => ({
+      ...prev,
+      [empId]: { ...prev[empId], status: "unpaid", payment_date: null },
+    }));
   };
 
   const generatePayslipId = () => {
@@ -1010,14 +1103,32 @@ export function Payroll() {
     return `${prefix}${String(maxNum + 1).padStart(4, "0")}`;
   };
 
+  // Generate mock attendance instead of hitting Supabase
+  const getMockAttendance = (empId: string, startDate: string, endDate: string) => {
+      const mockAtt = [];
+      let curr = new Date(startDate);
+      const end = new Date(endDate);
+      while(curr <= end) {
+        if (curr.getDay() !== 0 && curr.getDay() !== 6) { 
+           mockAtt.push({
+             date: format(curr, 'yyyy-MM-dd'),
+             time_in: '09:00:00',
+             time_out: '18:00:00',
+             breaks: '[{"start":"12:00:00","end":"13:00:00"}]',
+             employee_id: empId
+           });
+        }
+        curr = addDays(curr, 1);
+      }
+      return mockAtt;
+  }
+
   const handleConfigurePayroll = async (emp: Employee) => {
     setLoadingHistory(true);
-    await new Promise(resolve => setTimeout(resolve, 300)); // Simulate delay
+    const effectiveEmp = employees.find(e => e.id === emp.id) || emp;
 
-    const effectiveEmp = employees.find((e) => e.id === emp.id) || emp;
     setShowPayrollForm(true);
 
-    // Block paid periods on the calendar
     const paidRecords = allPayrollRecords.filter(
       (p) => p.employee_id === effectiveEmp.id && p.status === "paid",
     );
@@ -1070,30 +1181,9 @@ export function Payroll() {
       pEnd = format(nextEndObj, "yyyy-MM-dd");
     }
 
-    // Generate Dummy Attendance Instead of Fetching
-    const generateDummyAttendance = (empId: string, start: string, end: string) => {
-        const records = [];
-        let curr = new Date(start);
-        const e = new Date(end);
-        while(curr <= e) {
-          const day = curr.getDay();
-          if(day !== 0 && day !== 6) { // Weekday
-              records.push({
-                  date: format(curr, 'yyyy-MM-dd'),
-                  time_in: "08:00",
-                  time_out: "17:00",
-                  breaks: [{ start: "12:00", end: "13:00" }]
-              });
-          }
-          curr.setDate(curr.getDate() + 1);
-        }
-        return records;
-    }
-
-    const filteredAttendance = generateDummyAttendance(effectiveEmp.id, pStart, pEnd);
+    const filteredAttendance = getMockAttendance(effectiveEmp.id, pStart, pEnd);
     setRawAttendance(filteredAttendance);
 
-    // --- FORM POPULATION (always new record) ---
     const currentPayslipId = generatePayslipId();
     let dailyVal = effectiveEmp.salary ? effectiveEmp.salary.toString() : "";
     let sDeductions: DeductionItem[] = [];
@@ -1102,23 +1192,14 @@ export function Payroll() {
     let hasAE = false;
     let infReq = "8";
 
-    // Copy deductions template from the last paid record for convenience
     if (lastPaidRecord) {
       if (lastPaidRecord.base_salary_per_hour)
         dailyVal = (lastPaidRecord.base_salary_per_hour * 8).toString();
 
-      if (filteredAttendance && filteredAttendance.length > 0 && lastPaidRecord.required_hours) {
-        const { days: dInP } = calculateHoursBreakdown(filteredAttendance, 8);
-        if (dInP > 0)
-          infReq = (
-            Math.round((lastPaidRecord.required_hours / dInP) * 10) / 10
-          ).toString();
-      }
-
       if (lastPaidRecord.deductions) {
         const deds: any =
           typeof lastPaidRecord.deductions === "string"
-            ? JSON.parse(lastPaidRecord.deductions as any)
+            ? JSON.parse(lastPaidRecord.deductions)
             : lastPaidRecord.deductions;
         if (Array.isArray(deds)) {
           sDeductions = deds.map((d: any, i: number) => ({
@@ -1136,7 +1217,7 @@ export function Payroll() {
     );
 
     setPayrollFormData({
-      id: "", // Always new record
+      id: "",
       payslip_id: currentPayslipId,
       employee_id: effectiveEmp.id,
       employee_name: effectiveEmp.full_name,
@@ -1160,8 +1241,6 @@ export function Payroll() {
 
   const handleCreateNextPeriod = async () => {
     setLoadingHistory(true);
-    await new Promise(resolve => setTimeout(resolve, 300));
-    
     const currentEnd = new Date(payrollFormData.period_end);
     const nextStartObj = addDays(currentEnd, 1);
     const nextStartStr = format(nextStartObj, "yyyy-MM-dd");
@@ -1185,7 +1264,7 @@ export function Payroll() {
 
     setPayrollFormData((prev) => ({
       ...prev,
-      id: "", // Reset ID implies new record
+      id: "",
       payslip_id: generatePayslipId(),
       period_start: nextStartStr,
       period_end: nextEndStr,
@@ -1207,24 +1286,7 @@ export function Payroll() {
     endDate: string,
   ) => {
     if (!employeeId || !startDate || !endDate) return;
-
-    // Generate dummy attendance instead of fetching
-    const records = [];
-    let curr = new Date(startDate);
-    const e = new Date(endDate);
-    while(curr <= e) {
-        const day = curr.getDay();
-        if(day !== 0 && day !== 6) { // Weekday
-            records.push({
-                date: format(curr, 'yyyy-MM-dd'),
-                time_in: "08:00",
-                time_out: "17:00",
-                breaks: [{ start: "12:00", end: "13:00" }]
-            });
-        }
-        curr.setDate(curr.getDate() + 1);
-    }
-
+    const records = getMockAttendance(employeeId, startDate, endDate);
     setRawAttendance(records);
 
     const limit = parseFloat(payrollFormData.required_hours_per_day) || 8;
@@ -1343,7 +1405,8 @@ export function Payroll() {
       amount: payrollFormData.has_deductions ? d.amount || 0 : 0,
     }));
 
-    const payload = {
+    const payload: PayrollRecord = {
+      id: payrollFormData.id || Date.now().toString(),
       payslip_id: payrollFormData.payslip_id,
       employee_id: payrollFormData.employee_id,
       employee_name: payrollFormData.employee_name,
@@ -1361,34 +1424,30 @@ export function Payroll() {
       overtime_pay: calc.overtimePay,
       gross_pay: calc.grossPay,
       deductions: finalDeductions,
-      total_deductions: calc.totalDeductions,
       net_pay: calc.netPay,
       status: "paid",
       payment_date: new Date().toISOString(),
       earnings_breakdown: finalEarnings,
+      created_at: new Date().toISOString()
     };
 
-    const newRecord = { 
-        ...payload, 
-        id: payrollFormData.id || Date.now().toString(), 
-        created_at: new Date().toISOString() 
-    } as PayrollRecord;
-
     if (payrollFormData.id) {
-      // Update in place
-      setAllPayrollRecords(prev => prev.map(p => p.id === payrollFormData.id ? newRecord : p));
+      setAllPayrollRecords((prev) => prev.map(p => p.id === payrollFormData.id ? payload : p));
     } else {
-      // Insert
-      setAllPayrollRecords(prev => [newRecord, ...prev]);
+      setAllPayrollRecords((prev) => [payload, ...prev]);
     }
+
+    setPayrollHistory((prev) => ({
+        ...prev,
+        [payload.employee_id]: payload
+    }));
     
+    setShowConfirmSubmitModal(false);
     handleClosePayrollForm();
   };
 
   const handleReEditPayroll = async (emp: Employee, record: PayrollRecord) => {
     setLoadingHistory(true);
-    await new Promise(resolve => setTimeout(resolve, 300)); // Simulate delay
-
     const effectiveEmp = employees.find(e => e.id === emp.id) || emp;
 
     setShowPayrollForm(true);
@@ -1407,36 +1466,16 @@ export function Payroll() {
     });
     setBlockedRanges(blocked);
 
-    // Generate dummy data based on range
-    const generateDummyAttendance = (empId: string, start: string, end: string) => {
-        const records = [];
-        let curr = new Date(start);
-        const e = new Date(end);
-        while(curr <= e) {
-          const day = curr.getDay();
-          if(day !== 0 && day !== 6) { // Weekday
-              records.push({
-                  date: format(curr, 'yyyy-MM-dd'),
-                  time_in: "08:00",
-                  time_out: "17:00",
-                  breaks: [{ start: "12:00", end: "13:00" }]
-              });
-          }
-          curr.setDate(curr.getDate() + 1);
-        }
-        return records;
-    }
-    
-    const attData = generateDummyAttendance(effectiveEmp.id, record.period_start, record.period_end);
-    setRawAttendance(attData || []);
+    const attData = getMockAttendance(effectiveEmp.id, record.period_start, record.period_end);
+    setRawAttendance(attData);
 
     const deds: any =
       typeof record.deductions === "string"
-        ? JSON.parse(record.deductions as any)
+        ? JSON.parse(record.deductions)
         : record.deductions || [];
     const eb: any =
       typeof record.earnings_breakdown === "string"
-        ? JSON.parse(record.earnings_breakdown as any || "[]")
+        ? JSON.parse(record.earnings_breakdown || "[]")
         : record.earnings_breakdown || [];
 
     const sDeductions: DeductionItem[] = Array.isArray(deds) ? deds : [];
@@ -1665,6 +1704,7 @@ export function Payroll() {
                             transition={{ duration: 0.2 }}
                             className="flex items-center gap-2 overflow-hidden"
                           >
+                            {/* ... View Button ... */}
                             {(() => {
                               const record = payrollHistory[selectedIds[0]];
                               const emp = employees.find(
@@ -1698,14 +1738,16 @@ export function Payroll() {
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <Button variant="ghost" size="icon" onClick={() => initializeData()}>
+                  <Button variant="ghost" size="icon" onClick={fetchData}>
                     <RefreshCw className="w-4 h-4" />
                   </Button>
                 </div>
               </div>
               <CardContent className="flex-1 p-0 overflow-hidden relative">
+                {/* ... (Table Implementation) ... */}
                 <div className="h-full overflow-y-auto overflow-x-auto [&::-webkit-scrollbar]:w-0 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-muted-foreground/50">
                   <Table>
+                    {/* ... Headers ... */}
                     <TableHeader>
                       <TableRow className="sticky top-0 z-20 bg-card shadow-sm hover:bg-card">
                         <TableHead className="py-1 px-2 w-[1%] whitespace-nowrap">
@@ -1773,6 +1815,7 @@ export function Payroll() {
                               className="border-b transition-colors cursor-pointer hover:bg-muted/50"
                               onClick={() => handleConfigurePayroll(emp)}
                             >
+                              {/* ... (Row Cells) ... */}
                               <TableCell className="py-1 px-2 whitespace-nowrap w-[1%]">
                                 <div className="flex flex-col">
                                   <span className="font-medium whitespace-nowrap">
@@ -1858,6 +1901,7 @@ export function Payroll() {
             </Card>
           </motion.div>
         )}
+        {/* ... History Tab ... */}
         {activeTab === "history" && (
           <motion.div
             key="history"
@@ -1867,6 +1911,7 @@ export function Payroll() {
             exit="exit"
             className="flex flex-col flex-1 min-h-0"
           >
+            {/* History View */}
             <Card className="flex flex-col flex-1 border-primary/20 shadow-sm overflow-hidden gap-0 py-1.5">
               <div className="px-4 py-2 flex flex-col md:flex-row gap-4 justify-between items-center shrink-0 border-b">
                 <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
@@ -1897,12 +1942,60 @@ export function Payroll() {
                       </Tooltip>
                     </TooltipProvider>
 
-                    <h2 className="text-sm font-semibold min-w-32 text-center whitespace-nowrap">
-                      {historyViewDate.toLocaleDateString("en-US", {
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </h2>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="ghost" className="text-sm font-semibold min-w-32 text-center whitespace-nowrap gap-2 hover:bg-muted h-9 px-2">
+                          {historyViewDate.toLocaleDateString("en-US", {
+                            month: "long",
+                            year: "numeric",
+                          })}
+                          <Edit2 className="w-3 h-3 text-muted-foreground" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-4" align="center">
+                        <div className="flex gap-2">
+                          <Select
+                            value={historyViewDate.getMonth().toString()}
+                            onValueChange={(val) => {
+                              const newDate = new Date(historyViewDate);
+                              newDate.setMonth(parseInt(val));
+                              setHistoryViewDate(newDate);
+                            }}
+                          >
+                            <SelectTrigger className="w-[120px]">
+                              <SelectValue placeholder="Month" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                              {Array.from({length: 12}).map((_, i) => (
+                                <SelectItem key={i} value={i.toString()}>
+                                  {new Date(2000, i, 1).toLocaleString('default', { month: 'long' })}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+
+                          <Select
+                            value={historyViewDate.getFullYear().toString()}
+                            onValueChange={(val) => {
+                              const newDate = new Date(historyViewDate);
+                              newDate.setFullYear(parseInt(val));
+                              setHistoryViewDate(newDate);
+                            }}
+                          >
+                            <SelectTrigger className="w-[100px]">
+                              <SelectValue placeholder="Year" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-[200px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
+                              {availableHistoryYears.map((year) => (
+                                <SelectItem key={year} value={year.toString()}>
+                                  {year}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
 
                     <TooltipProvider>
                       <Tooltip>
@@ -1920,6 +2013,7 @@ export function Payroll() {
                     </TooltipProvider>
                   </div>
                 </div>
+                {/* ... Action Bar for History ... */}
                 <div className="flex items-center gap-2 w-full md:w-auto justify-end">
                   <AnimatePresence>
                     {selectedIds.length > 0 && (
@@ -1986,7 +2080,7 @@ export function Payroll() {
                     )}
                   </AnimatePresence>
 
-                  <Button variant="ghost" size="icon" onClick={() => initializeData()}>
+                  <Button variant="ghost" size="icon" onClick={fetchData}>
                     <RefreshCw className="w-4 h-4" />
                   </Button>
                 </div>
@@ -1994,6 +2088,7 @@ export function Payroll() {
               <CardContent className="flex-1 p-0 overflow-hidden relative">
                 <div className="h-full overflow-y-auto overflow-x-auto [&::-webkit-scrollbar]:w-0 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-muted-foreground/50">
                   <Table>
+                    {/* ... History Table Header & Body ... */}
                     <TableHeader>
                       <TableRow className="sticky top-0 z-20 bg-card shadow-sm hover:bg-card">
                         <TableHead className="w-12 py-1 pl-4 whitespace-nowrap">
@@ -2814,7 +2909,7 @@ export function Payroll() {
 
               <div className="p-4 border-t border-border flex justify-start gap-2">
                 <Button
-                  onClick={handleSubmitPayroll}
+                  onClick={() => setShowConfirmSubmitModal(true)}
                   disabled={
                     !payrollFormData.daily_rate ||
                     !payrollFormData.period_start
@@ -2865,6 +2960,68 @@ export function Payroll() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* NEW: Framer Motion Confirm Submit Modal */}
+      <AnimatePresence>
+        {showConfirmSubmitModal && (
+          <>
+            <motion.div
+              key="confirm-backdrop"
+              variants={backdropVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed inset-0 bg-black/60 z-[60] backdrop-blur-sm"
+              onClick={() => setShowConfirmSubmitModal(false)}
+            />
+            <motion.div
+              key="confirm-modal"
+              variants={formModalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="fixed left-1/2 top-1/2 w-[450px] max-w-[90vw] z-[60] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col text-foreground p-6"
+            >
+              <h3 className="font-semibold text-lg mb-2 text-foreground">Confirm Payroll Processing</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Double check all figures before proceeding. Submission to payroll records will finalize this payroll period.
+              </p>
+              
+              <div className="py-4 space-y-2 text-sm text-foreground my-2 border-y border-border">
+                  <div className="flex justify-between">
+                      <span className="text-muted-foreground">Employee:</span>
+                      <span className="font-medium">{payrollFormData.employee_name}</span>
+                  </div>
+                  <div className="flex justify-between">
+                      <span className="text-muted-foreground">Pay Period:</span>
+                      <span className="font-medium">
+                          {payrollFormData.period_start ? format(new Date(payrollFormData.period_start), "MMM dd, yyyy") : "N/A"} - {payrollFormData.period_end ? format(new Date(payrollFormData.period_end), "MMM dd, yyyy") : "N/A"}
+                      </span>
+                  </div>
+                  <div className="flex justify-between">
+                      <span className="text-muted-foreground">Gross Income:</span>
+                      <span className="font-medium">₱{previewCalculation.grossPay.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                  </div>
+                  <div className="flex justify-between">
+                      <span className="text-muted-foreground">Total Deductions:</span>
+                      <span className="font-medium text-red-500">₱{previewCalculation.totalDeductions.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-lg pt-2 border-t border-border">
+                      <span>Net Income:</span>
+                      <span className="text-primary">₱{previewCalculation.netPay.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                  </div>
+              </div>
+
+              <div className="flex justify-end gap-2 mt-4">
+                <Button variant="outline" onClick={() => setShowConfirmSubmitModal(false)}>Cancel</Button>
+                <Button onClick={handleSubmitPayroll} className="bg-primary text-primary-foreground hover:bg-primary/90">
+                  Proceed
+                </Button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
